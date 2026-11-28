@@ -10,4 +10,6 @@ export const Events = {
   userInvited: 'user.invited', // { userId, email, invitedBy }
   itemDeleted: 'trash.deleted', // { trashId, kind, shootId, userId }
   itemRestored: 'trash.restored', // { trashId, shootId, userId }
+  importFailed: 'import.failed', // { jobId, path, error }
+  settingsChanged: 'settings.changed', // { keys, userId }
 } as const;

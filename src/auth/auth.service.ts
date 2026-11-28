@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { DbService } from '../prisma/db.service';
 import type { Role, User } from '../permissions/permissions.service';
 import { config } from '../config';
+import { SettingsService } from '../settings/settings.service';
 import { sha } from './passwords';
 import { ensureAdmin } from './ensure-admin';
 
@@ -11,7 +12,7 @@ export const userJson = (u: UserRow) => ({ id: u.id, name: u.name, email: u.emai
 
 @Injectable()
 export class AuthService implements OnApplicationBootstrap {
-  constructor(private readonly db: DbService) {}
+  constructor(private readonly db: DbService, private readonly settings: SettingsService) {}
 
   onApplicationBootstrap() { return ensureAdmin(this.db, config); }
 
@@ -26,6 +27,8 @@ export class AuthService implements OnApplicationBootstrap {
     if (!token) return null;
     const t = await this.db.token.findUnique({ where: { hash: sha(token) }, include: { user: true } });
     if (!t || !t.user.active) return null;
+    const days = this.settings.get('security.sessionDays');
+    if (days && Date.now() - +t.lastSeen > days * 864e5) { await this.db.token.delete({ where: { id: t.id } }).catch(() => {}); return null; }
     await this.db.token.update({ where: { id: t.id }, data: { lastSeen: new Date() } });
     return { ...userJson(t.user), tokenId: t.id };
   }

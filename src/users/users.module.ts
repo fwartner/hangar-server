@@ -9,10 +9,12 @@ import { fail, trimmed } from '../common/util';
 import { Events } from '../events';
 import { PermissionsService, type User } from '../permissions/permissions.service';
 import { DbService, accessChanged } from '../prisma/db.service';
+import { SettingsService } from '../settings/settings.service';
 
 @Controller('api/users')
 export class UsersController {
-  constructor(private readonly db: DbService, private readonly perms: PermissionsService, private readonly events: EventEmitter2) {}
+  constructor(private readonly db: DbService, private readonly perms: PermissionsService, private readonly events: EventEmitter2,
+    private readonly settings: SettingsService) {}
 
   private async row(id: string) {
     const u = await this.db.user.findUnique({ where: { id } });
@@ -39,9 +41,11 @@ export class UsersController {
 
   @Post() @HttpCode(200) @Can('org.admin')
   async create(@CurrentUser() me: User, @Body() b: CreateUserDto) {
+    this.settings.checkPassword(b.password);
     await this.emailFree(b.email);
+    const role = b.role === undefined ? this.settings.get('team.defaultRole') : b.role === 'admin' ? 'admin' : 'member';
     const u = await this.db.user.create({ data: { name: trimmed(b.name, 80) || b.email.split('@')[0], email: b.email,
-      pass: hashPassword(b.password), role: b.role === 'admin' ? 'admin' : 'member', mustChange: b.mustChangePassword !== false } });
+      pass: hashPassword(b.password), role, mustChange: b.mustChangePassword !== false } });
     this.events.emit(Events.userInvited, { userId: u.id, email: u.email, invitedBy: me.id });
     return this.out(u);
   }
@@ -49,6 +53,7 @@ export class UsersController {
   @Patch(':id') @Can('org.admin')
   async update(@CurrentUser() me: User, @Param('id') id: string, @Body() b: UpdateUserDto) {
     const u = await this.row(id);
+    if (b.password !== undefined) this.settings.checkPassword(b.password);
     const role = b.role === undefined ? undefined : b.role === 'admin' ? 'admin' : 'member';
     const active = typeof b.active === 'boolean' ? b.active : undefined;
     const losesAdmin = u.role === 'admin' && u.active && (role === 'member' || active === false);

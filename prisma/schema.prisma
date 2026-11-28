@@ -22,6 +22,17 @@ model Meta {
   @@map("meta")
 }
 
+/// Admin settings (see src/settings/registry.ts). Secret values are stored AES-256-GCM encrypted as { enc }.
+model Setting {
+  key       String   @id
+  value     Json
+  updatedBy String?  @map("updated_by")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("settings")
+}
+
 model User {
   id         String       @id @default(uuid())
   name       String

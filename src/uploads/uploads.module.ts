@@ -12,6 +12,7 @@ import { config } from '../config';
 import { ImportModule, ImportService } from '../import/import.service';
 import type { User } from '../permissions/permissions.service';
 import { DbService } from '../prisma/db.service';
+import { SettingsService } from '../settings/settings.service';
 
 const required = { message: 'name and size required' };
 class CreateUploadDto {
@@ -26,7 +27,7 @@ const offsetOf = async (id: string) => (await stat(partPath(id)).catch(() => ({ 
 /** Resumable, tus-like uploads: POST announces, HEAD tells the offset, PATCH appends raw bytes (body not parsed). */
 @Controller('api/uploads')
 export class UploadsController {
-  constructor(private readonly db: DbService, private readonly importer: ImportService) {}
+  constructor(private readonly db: DbService, private readonly importer: ImportService, private readonly settings: SettingsService) {}
 
   private async upload(user: User, id: string) {
     const u = await this.db.upload.findFirst({ where: { id, userId: user.id } });
@@ -38,6 +39,8 @@ export class UploadsController {
   async create(@CurrentUser() user: User, @Body() b: CreateUploadDto) {
     const name = str(b.name, 255)?.replace(/[\/\\]/g, '_');
     if (!name || name.startsWith('.') || !Number.isSafeInteger(b.size)) throw fail(400, 'name and size required');
+    const maxGb = this.settings.get('uploads.maxFileGb');
+    if (maxGb && b.size > maxGb * 1e9) throw fail(413, `Files can be at most ${maxGb} GB on this server`);
     await mkdir(config.uploads, { recursive: true });
     const modifiedAt = typeof b.modifiedAt === 'string' && !isNaN(Date.parse(b.modifiedAt)) ? new Date(b.modifiedAt) : null;
     const u = await this.db.upload.create({ data: { name, size: BigInt(b.size), userId: user.id, modifiedAt } });

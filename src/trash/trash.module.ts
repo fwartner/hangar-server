@@ -3,22 +3,22 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { Trash } from '../generated/prisma/client';
 import { Can, CurrentUser } from '../auth/auth.guard';
 import { fail } from '../common/util';
-import { config } from '../config';
 import { Events } from '../events';
 import { PermissionsService, type User } from '../permissions/permissions.service';
 import { DbService, tombstone } from '../prisma/db.service';
+import { SettingsService } from '../settings/settings.service';
 import { TrashService } from './trash.service';
 
 @Controller('api')
 export class TrashController {
   constructor(private readonly db: DbService, private readonly perms: PermissionsService, private readonly trash: TrashService,
-    private readonly events: EventEmitter2) {}
+    private readonly events: EventEmitter2, private readonly settings: SettingsService) {}
 
   private entry(t: Trash) {
     const d = t.data as any;
     return { id: t.id, kind: t.kind, label: t.label, shootId: d.shoot.id, shootName: d.shoot.name, clipCount: d.assets.length,
       size: Number(t.size), deletedBy: t.deletedById, deletedAt: t.deletedAt.toISOString(),
-      purgeAt: new Date(+t.deletedAt + config.trashDays * 864e5).toISOString() };
+      purgeAt: new Date(+t.deletedAt + this.settings.get('storage.trashDays') * 864e5).toISOString() };
   }
   private async shoot(id: string) {
     const s = await this.db.shoot.findUnique({ where: { id } });

@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import type { Asset, Shoot } from '../generated/prisma/client';
 import { fail } from '../common/util';
 import { config } from '../config';
+import { SettingsService } from '../settings/settings.service';
 import { moveFile, sidecarsOf, uniquePath } from '../import/files';
 import { touchShoot } from '../library/serialize';
 import { DbService, nextSeq, tombstone } from '../prisma/db.service';
@@ -17,12 +18,12 @@ const snapshot = <T>(x: T) => JSON.parse(JSON.stringify(x, (_, v) => (typeof v =
 /**
  * Deleting footage moves it into the Trash: rows are snapshotted, files moved to <library>/.trash/<id> and
  * <cache>/.trash/<id>. Every app drops it at once (tombstones); restoring puts everything back; after
- * HANGAR_TRASH_DAYS the trash entry and its files are removed for good.
+ * storage.trashDays days the trash entry and its files are removed for good.
  */
 @Injectable()
 export class TrashService implements OnApplicationBootstrap, OnModuleDestroy {
   private sweep?: NodeJS.Timeout;
-  constructor(private readonly db: DbService) {}
+  constructor(private readonly db: DbService, private readonly settings: SettingsService) {}
 
   onApplicationBootstrap() {
     this.sweep = setInterval(() => this.sweepTrash().catch((e) => console.error('trash sweep', e)), 3600_000);
@@ -112,9 +113,9 @@ export class TrashService implements OnApplicationBootstrap, OnModuleDestroy {
     await rm(join(config.cache, '.trash', trashId), { recursive: true, force: true });
   }
 
-  /** Remove trash entries older than HANGAR_TRASH_DAYS. Runs hourly. */
+  /** Remove trash entries older than the storage.trashDays setting. Runs hourly. */
   async sweepTrash() {
-    const cutoff = new Date(Date.now() - config.trashDays * 864e5);
+    const cutoff = new Date(Date.now() - this.settings.get('storage.trashDays') * 864e5);
     for (const t of await this.db.trash.findMany({ where: { deletedAt: { lt: cutoff } }, select: { id: true } })) await this.purge(t.id);
   }
 }

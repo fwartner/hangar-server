@@ -38,7 +38,13 @@ leave the password empty: a random one is printed to the log (`docker compose lo
 `data/db/initial-admin.txt`, and you set your own at first sign-in. Change email and password any time under
 **Account** in the web admin or the apps. Lost it? Start once with `HANGAR_ADMIN_RESET=1`.
 
-Then open `http://<server>:8080/admin` to manage **users, teams, clients and projects** and assign shoots.
+Then open `http://<server>:8080/admin`. On a fresh install the admin is walked through a short setup (workspace &
+branding, storage checks, email with a test send, first team and project). Everything configurable, from the
+public URL and branding to import, share-link defaults, password policy and email (Postmark or SMTP), lives under
+**Settings** in the web admin; a value set as an environment variable wins and shows there as locked. Secrets
+(Postmark token, SMTP password) are stored encrypted with `HANGAR_SECRET_KEY` or a key generated into
+`data/db/secret.key`: keep that file with your backups. The web admin is also where you manage **users, teams,
+clients and projects** and assign shoots.
 
 ### Organizing work
 

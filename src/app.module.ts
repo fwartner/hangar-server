@@ -5,12 +5,15 @@ import { AdminModule } from './admin/admin.module';
 import { AuthModule } from './auth/auth.module';
 import { ClientsModule } from './clients/clients.module';
 import { ErrorsFilter } from './common/errors.filter';
+import { EmailModule } from './email/email.service';
 import { ImportModule } from './import/import.service';
 import { LibraryModule } from './library/library.controller';
 import { PermissionsModule } from './permissions/permissions.service';
 import { DbModule } from './prisma/db.service';
 import { ProjectsModule } from './projects/projects.module';
 import { ResolveModule } from './resolve/resolve.module';
+import { SettingsApiModule } from './settings/settings.controller';
+import { SettingsModule } from './settings/settings.service';
 import { SharesModule } from './shares/shares.module';
 import { StatusModule } from './status/status.module';
 import { SyncModule } from './sync/sync.module';
@@ -21,8 +24,8 @@ import { UsersModule } from './users/users.module';
 
 @Module({
   imports: [
-    EventEmitterModule.forRoot({ maxListeners: 1000 }), DbModule, PermissionsModule, AuthModule, UsersModule, TeamsModule, ClientsModule,
-    ProjectsModule, LibraryModule, SyncModule, UploadsModule, SharesModule, ResolveModule, TrashModule, ImportModule, AdminModule, StatusModule,
+    EventEmitterModule.forRoot({ maxListeners: 1000 }), DbModule, SettingsModule, EmailModule, PermissionsModule, AuthModule, UsersModule, TeamsModule, ClientsModule,
+    ProjectsModule, LibraryModule, SyncModule, UploadsModule, SharesModule, ResolveModule, TrashModule, ImportModule, AdminModule, StatusModule, SettingsApiModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: ErrorsFilter },

@@ -1,7 +1,7 @@
-import { Allow, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { Allow, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 import { EMAIL } from './passwords';
 
-const email = { message: 'Valid email required' }, password = { message: 'Passwords need at least 10 characters' };
+const email = { message: 'Valid email required' }, password = { message: 'Password required' }; // length: security.passwordMinLength, checked by the controllers
 
 export class LoginDto {
   @Allow() email?: unknown;
@@ -12,13 +12,13 @@ export class LoginDto {
 export class UpdateMeDto {
   @Allow() name?: unknown;
   @IsOptional() @IsString(email) @Matches(EMAIL, email) @MaxLength(199, email) email?: string;
-  @IsOptional() @IsString(password) @MinLength(10, password) password?: string;
+  @IsOptional() @IsString(password) password?: string;
   @Allow() currentPassword?: unknown;
 }
 
 export class CreateUserDto {
   @IsString(email) @Matches(EMAIL, email) @MaxLength(199, email) email!: string;
-  @IsString(password) @MinLength(10, password) password!: string;
+  @IsString(password) password!: string;
   @Allow() name?: unknown;
   @Allow() role?: unknown;
   @Allow() mustChangePassword?: unknown;
@@ -26,7 +26,7 @@ export class CreateUserDto {
 
 export class UpdateUserDto {
   @IsOptional() @IsString(email) @Matches(EMAIL, email) @MaxLength(199, email) email?: string;
-  @IsOptional() @IsString(password) @MinLength(10, password) password?: string;
+  @IsOptional() @IsString(password) password?: string;
   @Allow() name?: unknown;
   @Allow() role?: unknown;
   @Allow() active?: unknown;
