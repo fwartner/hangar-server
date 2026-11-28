@@ -367,6 +367,7 @@ test('search, frame-accurate comments with mentions, activity feed and who sees 
   assert.ok((await (await api('/api/activity/unread')).json()).count >= 1);
   assert.equal((await api('/api/activity/seen', { method: 'POST' })).status, 204);
   assert.equal((await (await api('/api/activity/unread')).json()).count, 0);
+  assert.ok((await (await api('/api/activity')).json()).seenAt, 'the feed says when the user last caught up');
 
   // Search finds clips by file name, camera and comment text; scope follows visibility.
   assert.ok((await (await api('/api/search?q=stabil')).json()).clips.some((x: any) => x.id === clip.id), 'comment text is searchable');

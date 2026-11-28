@@ -175,7 +175,8 @@ export class ActivityController {
     const rows = await this.db.activity.findMany({ where: { AND: [await this.where(user, projectId), at ? { createdAt: { lt: at } } : {}] },
       orderBy: { createdAt: 'desc' }, take: n + 1 });
     const page = rows.slice(0, n);
-    return { items: await this.json(page), next: rows.length > n ? page[page.length - 1].createdAt.toISOString() : null };
+    const u = await this.db.user.findUnique({ where: { id: user.id }, select: { activitySeenAt: true } });
+    return { items: await this.json(page), next: rows.length > n ? page[page.length - 1].createdAt.toISOString() : null, seenAt: u?.activitySeenAt?.toISOString() ?? null };
   }
 
   @Get('unread')
