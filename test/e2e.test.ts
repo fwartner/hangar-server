@@ -391,3 +391,62 @@ test('search, frame-accurate comments with mentions, activity feed and who sees 
   assert.equal((await api(`/api/comments/${c.id}`, { method: 'DELETE' })).status, 204);
   assert.equal((await (await api(`/api/assets/${clip.id}/comments`)).json()).length, 0, 'replies go with their comment');
 });
+
+test('deliveries: versions, client page with password, notes, approval, team replies, activity', async () => {
+  token = admin;
+  const lib = await (await api('/api/sync?since=0')).json();
+  const clip = lib.assets.find((a: any) => a.fileName === 'DJI_0830.MP4');
+  const shoot = lib.shoots.find((s: any) => s.id === clip.shootId);
+  assert.ok(shoot.projectId, 'the drone shoot was filed into a project earlier');
+  const other = lib.assets.find((a: any) => a.shootId !== clip.shootId);
+  const pw = randomUUID();
+
+  assert.equal((await api('/api/deliveries', { method: 'POST', json: { projectId: shoot.projectId, title: 'Cut 1', assetIds: [other.id] } })).status, 400, 'clips must come from the project');
+  assert.equal((await api('/api/deliveries', { method: 'POST', json: { projectId: shoot.projectId, title: 'Cut 1', assetIds: [clip.id], recipients: 'not-an-email' } })).status, 400);
+  const d = await (await api('/api/deliveries', { method: 'POST', json: { projectId: shoot.projectId, title: 'Elbe reel, cut 1', message: 'First cut',
+    recipients: ['jana@example.com'], password: pw, download: false, assetIds: [clip.id], note: 'Rough cut' } })).json();
+  assert.equal(d.status, 'draft');
+  assert.equal(d.versions.length, 1);
+  assert.match(d.url, /\/d\/[\w-]{20,}$/);
+  const path = new URL(d.url).pathname;
+
+  // Locked page, wrong and right password, then the client page.
+  let r = await fetch(base + path);
+  assert.equal(r.status, 401);
+  assert.match(await r.text(), /type="password"/);
+  r = await fetch(base + path, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'password=nope' });
+  assert.ok(!r.headers.get('set-cookie'));
+  r = await fetch(base + path, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'password=' + encodeURIComponent(pw) });
+  const cookie = r.headers.get('set-cookie')!.split(';')[0];
+  const page = await (await fetch(base + path, { headers: { cookie } })).text();
+  assert.match(page, /Elbe reel, cut 1/);
+  assert.match(page, new RegExp(clip.id));
+  const client = (p: string, json: unknown) => fetch(base + path + p, { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify(json) });
+  assert.equal((await fetch(base + path + `/a/${clip.id}/poster.jpg`)).status, 401, 'media needs the unlock cookie');
+  assert.equal((await fetch(base + path + `/a/${clip.id}/poster.jpg`, { headers: { cookie } })).status, 200);
+  assert.equal((await fetch(base + path + `/a/${other.id}/poster.jpg`, { headers: { cookie } })).status, 404, 'only delivered clips');
+  assert.equal((await fetch(base + path + `/a/${clip.id}/original`, { headers: { cookie } })).status, 403, 'downloads are off for this delivery');
+
+  // Client notes and decision; the team replies and adds version 2; deciding on an old version is refused.
+  const v1 = d.versions[0].id;
+  assert.equal((await client('/notes', { versionId: v1, assetId: clip.id, body: 'Logo too small' })).status, 400, 'name required');
+  assert.equal((await client('/notes', { versionId: v1, assetId: clip.id, name: 'Jana Peters', body: 'Logo too small', timecode: 1.2 })).status, 200);
+  assert.equal((await client('/decision', { versionId: v1, decision: 'changes', name: 'Jana Peters', note: 'See notes' })).status, 200);
+  let team = await (await api('/api/deliveries/' + d.id)).json();
+  assert.equal(team.status, 'changes');
+  assert.equal(team.versions[0].notes[0].author, 'Jana Peters');
+  assert.equal((await api(`/api/deliveries/${d.id}/notes`, { method: 'POST', json: { versionId: v1, assetId: clip.id, body: 'Fixed in v2' } })).status, 200);
+  team = await (await api(`/api/deliveries/${d.id}/versions`, { method: 'POST', json: { assetIds: [clip.id], note: 'Bigger logo' } })).json();
+  assert.deepEqual(team.versions.map((v: any) => v.number), [1, 2]);
+  assert.equal((await client('/decision', { versionId: v1, decision: 'approved', name: 'Jana Peters' })).status, 409);
+  assert.equal((await client('/decision', { versionId: team.versions[1].id, decision: 'approved', name: 'Jana Peters' })).status, 200);
+  assert.equal((await (await api('/api/deliveries/' + d.id)).json()).status, 'approved');
+  assert.equal((await api(`/api/deliveries/${d.id}/send`, { method: 'POST' })).status, 200);
+
+  const feed = (await (await api('/api/activity')).json()).items;
+  assert.ok(feed.some((i: any) => i.kind === 'delivery.decision' && i.text === 'Jana Peters approved Elbe reel, cut 1' && i.link === `#/deliveries/${d.id}`));
+  assert.ok(feed.some((i: any) => i.kind === 'delivery.note' && i.text.includes('Jana Peters left a note')));
+  assert.equal((await (await api('/api/deliveries?projectId=' + shoot.projectId)).json()).length, 1);
+  assert.equal((await api('/api/deliveries/' + d.id, { method: 'DELETE' })).status, 204);
+  assert.equal((await fetch(base + path, { headers: { cookie } })).status, 404, 'deleted deliveries stop working');
+});
