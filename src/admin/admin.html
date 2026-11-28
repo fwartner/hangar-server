@@ -76,6 +76,7 @@ dialog::backdrop{background:rgba(0,0,0,.55)}dialog h2{margin:0 0 18px}.actions{d
 .rows{display:flex;flex-direction:column;margin-bottom:24px}.rows>div{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--row);flex-wrap:wrap}
 .rows .grow{flex:1;min-width:200px;display:flex;flex-direction:column;gap:2px}.rows .ok{font-size:13px;font-weight:500;color:var(--ok)}
 td .ok{font-size:13px;font-weight:500;color:var(--ok)}
+.live{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 12px 10px 16px;margin:0 0 16px;border-radius:9999px;background:var(--sunken)}.live .grow{flex:1;min-width:220px;font-size:14px}.live .rec{width:10px;height:10px;border-radius:5px;background:var(--alert);flex:none;animation:rec 1.6s ease-in-out infinite}@keyframes rec{50%{opacity:.35}}@media (prefers-reduced-motion:reduce){.live .rec{animation:none}}
 .matrix th.c,.matrix td.c{text-align:center;min-width:104px}.matrix td.c input{width:18px;height:18px;accent-color:var(--accent)}.btn.small{height:28px;padding:0 10px;font-size:13px}
 .login-page{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:48px 16px}
 .login{width:100%;max-width:360px;display:flex;flex-direction:column;gap:18px}.login .head{display:flex;flex-direction:column;gap:6px}.login .head p{margin:0;color:var(--dim)}
@@ -378,7 +379,6 @@ const pages = {
         <td style="font-weight:500">${esc(j.path.split('/').pop())}</td><td><span class="${j.status === 'failed' ? 'bad' : j.status === 'done' ? 'ok' : 'dim'}">${STATE[j.status] || cap(j.status)}</span>${j.error ? `<div class="sub">${esc(j.error)}</div>` : ''}</td>
         <td class="n" style="font-size:13px;color:var(--body);white-space:nowrap">${when(j.updated)}</td><td class="act">${isAdmin() && j.status === 'failed' ? `<button class="btn" data-retryjob="${j.id}">Retry</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="dim">Nothing imported yet.</td></tr>'}</table></div>
       ${m ? mcpSection(m, tk) : ''}`;
-  },
   },
 };
 
