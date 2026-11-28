@@ -6,26 +6,30 @@
 <meta name="robots" content="noindex">
 <title>Hangar</title>
 <style>
-:root{--page:#F7F7F6;--surface:#FFFFFF;--line:#E6E6E3;--row:#ECECE9;--fill:#F0F0EE;--input:#D6D6D3;--text:#1C1C1B;--body:#3A3A38;--dim:#6E6E6A;--ok:#2F7D4F;--danger:#B3261E;--amber:#E8A33D}
+/* Graphite, like the Mac app: footage reads best on a dark surround. Amber marks the one thing to do and what is selected. */
+:root{color-scheme:dark;--page:#121211;--rail:#191918;--surface:#1D1D1C;--line:#2E2E2C;--row:#262624;--fill:#282826;--input:#3C3C39;--text:#EDEDE9;--body:#C6C6C0;--dim:#8D8D87;--ok:#62C48A;--danger:#F07B73;--amber:#E8A33D;--on-amber:#1A1408;--amber-soft:rgba(232,163,61,.14);--shadow:0 12px 32px rgba(0,0,0,.45)}
+@media print{:root{color-scheme:light;--page:#fff;--surface:#fff;--line:#ddd;--row:#e6e6e6;--fill:#f2f2f2;--input:#ccc;--text:#111;--body:#333;--dim:#666}}
 *{box-sizing:border-box}html{background:var(--page)}body{margin:0;background:var(--page);color:var(--text);font:14px/1.45 -apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 .n{font-variant-numeric:tabular-nums}
-header{display:flex;align-items:center;gap:8px 20px;min-height:60px;padding:0 32px;background:var(--surface);border-bottom:1px solid var(--line);flex-wrap:wrap}
-header strong{font-size:15px;font-weight:600}header img{height:28px;max-width:120px;object-fit:contain;border-radius:6px}
-.brand{display:flex;align-items:center;gap:10px;min-width:0}
-nav{display:flex;gap:2px;flex:1;min-width:0}
-nav button,.side button{height:34px;display:flex;align-items:center;background:none;border:0;color:var(--dim);font:inherit;padding:0 12px;border-radius:8px;cursor:pointer;white-space:nowrap}
-nav button:hover,.side button:hover{color:var(--text)}
-nav button[aria-current=page],.side button[aria-current=page]{background:var(--fill);color:var(--text);font-weight:600}
-.more{position:relative}.more summary{height:34px;display:flex;align-items:center;gap:4px;padding:0 9px;border-radius:8px;color:var(--dim);cursor:pointer;list-style:none;white-space:nowrap}.more summary::after{content:'▾';font-size:10px}
-.more summary::-webkit-details-marker{display:none}.more summary[aria-current=page]{background:var(--fill);color:var(--text);font-weight:600}.more summary:hover{color:var(--text)}
-.more[open]>div{position:fixed;margin-top:4px;min-width:160px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:4px;display:flex;flex-direction:column;box-shadow:0 8px 24px rgba(28,28,27,.12);z-index:10}
-.more[open]>div button{justify-content:flex-start}
-.who{display:flex;align-items:center;gap:8px;margin-left:auto}
-.me{height:34px;display:flex;align-items:center;gap:8px;background:none;border:0;padding:0 8px 0 2px;border-radius:8px;font:inherit;font-size:13px;color:var(--body);cursor:pointer;white-space:nowrap}
-.me[aria-current=page]{background:var(--fill);color:var(--text)}
-.ini{width:30px;height:30px;border-radius:15px;background:var(--row);color:var(--text);display:grid;place-items:center;font-weight:600;font-size:12px}
-main{max-width:1200px;margin:0 auto;padding:40px 32px 64px}
-h1{font-size:28px;font-weight:600;margin:0;line-height:1.2}h2{font-size:17px;font-weight:600;margin:0}h3{font-size:15px;font-weight:600;margin:0}
+/* Shell: a sidebar like the Mac app (Library / Work / Workspace), content on the right. */
+.shell{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:100vh}
+.rail{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:16px;padding:14px 10px 12px;background:var(--rail);border-right:1px solid var(--line);overflow-y:auto}
+.brand{display:flex;align-items:center;gap:10px;min-width:0;padding:4px 8px}.brand strong{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.brand img{height:24px;max-width:96px;object-fit:contain;border-radius:5px}.brand .mark{width:22px;height:22px;border-radius:6px;background:var(--amber);color:var(--on-amber);display:grid;place-items:center;font-size:12px;font-weight:700;flex:none}
+nav{display:flex;flex-direction:column;gap:14px}nav section{display:flex;flex-direction:column;gap:1px}
+nav h4{margin:0 0 4px;padding:0 10px;font-size:11px;font-weight:600;color:var(--dim)}
+nav button,.side button{height:30px;display:flex;align-items:center;gap:10px;background:none;border:0;color:var(--body);font:inherit;font-size:13px;padding:0 10px;border-radius:7px;cursor:pointer;white-space:nowrap;text-align:left}
+nav button svg{width:16px;height:16px;flex:none;color:var(--dim)}
+nav button:hover,.side button:hover{background:var(--row);color:var(--text)}
+nav button[aria-current=page],.side button[aria-current=page]{background:var(--fill);color:var(--text);font-weight:600;box-shadow:inset 2px 0 0 var(--amber)}
+nav button[aria-current=page] svg{color:var(--amber)}
+.who{margin-top:auto;display:flex;align-items:center;gap:4px;padding-top:10px;border-top:1px solid var(--line)}
+.me{flex:1;min-width:0;height:40px;display:flex;align-items:center;gap:10px;background:none;border:0;padding:0 6px;border-radius:8px;font:inherit;font-size:13px;color:var(--text);cursor:pointer;text-align:left}
+.me:hover,.me[aria-current=page]{background:var(--row)}.me span:last-child{display:flex;flex-direction:column;min-width:0;overflow:hidden}.me small{font-size:11px;color:var(--dim);display:flex;align-items:center;gap:5px}
+.me small::before{content:'';width:6px;height:6px;border-radius:3px;background:var(--ok)}
+.ini{width:28px;height:28px;border-radius:14px;background:var(--fill);color:var(--text);display:grid;place-items:center;font-weight:600;font-size:11px;flex:none;box-shadow:inset 0 0 0 1px var(--line)}
+main{width:100%;max-width:1320px;padding:32px 40px 64px}
+h1{font-size:22px;font-weight:600;margin:0;line-height:1.25;letter-spacing:-.01em}h2{font-size:17px;font-weight:600;margin:0}h3{font-size:15px;font-weight:600;margin:0}
 .bar{display:flex;align-items:center;gap:12px;margin-bottom:20px;flex-wrap:wrap}.bar h1,.bar h2{flex:1;min-width:0}
 .lede{margin:-12px 0 24px;color:var(--dim);line-height:1.5;max-width:64ch}
 table{width:100%;border-collapse:collapse}
@@ -35,51 +39,53 @@ th.r,td.r{text-align:right}td.act{text-align:right;white-space:nowrap}
 .wrap{overflow-x:auto}.wrap>table{min-width:860px}
 .sub{font-size:12px;color:var(--dim);margin-top:2px}
 button,select,input,textarea{font:inherit;color:var(--text)}
-.btn{height:34px;background:var(--surface);border:1px solid var(--input);border-radius:8px;padding:0 14px;font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap}
-.btn:hover{background:#FAFAF9}.btn:active{transform:translateY(1px)}
-.btn.primary{background:var(--text);border-color:var(--text);color:#FFFFFF;font-weight:600}.btn.primary:hover{background:#333331}
+.btn{height:32px;display:inline-flex;align-items:center;justify-content:center;background:var(--fill);border:1px solid var(--line);border-radius:7px;color:var(--text);padding:0 14px;font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap}
+.btn:hover{background:var(--row);border-color:var(--input)}.btn:active{transform:translateY(1px)}
+.btn.primary{background:var(--amber);border-color:var(--amber);color:var(--on-amber);font-weight:600}.btn.primary:hover{filter:brightness(1.08);background:var(--amber)}
 .btn.danger{color:var(--danger)}.btn.ghost{border-color:transparent;background:transparent;color:var(--body)}
-input,select,textarea{height:40px;background:var(--surface);border:1px solid var(--input);border-radius:8px;padding:0 12px;width:100%;outline:none}
+input,select,textarea{height:36px;background:var(--page);border:1px solid var(--line);border-radius:7px;padding:0 12px;width:100%;outline:none}
 textarea{height:auto;min-height:88px;padding:10px 12px;line-height:1.45;resize:vertical}
 input[type=color]{padding:4px;width:64px;cursor:pointer}input[type=file]{height:auto;padding:8px 0;border:0;background:none;font-size:13px}
-input:focus,select:focus,textarea:focus{border-color:#C9862A;box-shadow:0 0 0 3px rgba(232,163,61,.25)}
-button:focus-visible,a:focus-visible{outline:3px solid rgba(232,163,61,.5);outline-offset:2px}
+input:focus,select:focus,textarea:focus{border-color:var(--amber);box-shadow:0 0 0 3px var(--amber-soft)}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
 td select{height:34px;width:auto;min-width:160px}
 label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:500;color:var(--body)}
 label>.dim{font-size:12px;font-weight:400;line-height:1.45}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 16px}.grid .full{grid-column:1/-1}
-dialog{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:24px;width:min(560px,calc(100vw - 32px));box-shadow:0 12px 32px rgba(28,28,27,.12)}
-dialog::backdrop{background:rgba(28,28,27,.32)}dialog h2{margin:0 0 18px}.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:20px;flex-wrap:wrap}
+dialog{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:24px;width:min(560px,calc(100vw - 32px));box-shadow:var(--shadow)}
+dialog::backdrop{background:rgba(0,0,0,.55)}dialog h2{margin:0 0 18px}.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:20px;flex-wrap:wrap}
 .dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px;vertical-align:-1px;background:var(--input)}
-.stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:4px 0;margin-bottom:28px}
-.stat div{padding:12px 18px;display:flex;flex-direction:column;gap:2px;border-left:1px solid var(--row)}.stat div:first-child{border-left:0}
-.stat b{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}.stat span{font-size:13px;color:var(--dim)}
+.stat{display:flex;flex-wrap:wrap;gap:8px 36px;margin:0 0 24px}
+.stat div{display:flex;flex-direction:column;gap:0}
+.stat b{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.01em}.stat span{font-size:12px;color:var(--dim)}
 .rows{display:flex;flex-direction:column;margin-bottom:24px}.rows>div{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--row);flex-wrap:wrap}
 .rows .grow{flex:1;min-width:200px;display:flex;flex-direction:column;gap:2px}.rows .ok{font-size:13px;font-weight:500;color:var(--ok)}
 .login-page{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:48px 16px}
 .login{width:100%;max-width:360px;display:flex;flex-direction:column;gap:18px}.login .head{display:flex;flex-direction:column;gap:6px}.login .head p{margin:0;color:var(--dim)}
 .login .btn{height:40px;font-size:14px}.login .foot{margin:0;padding-top:18px;border-top:1px solid var(--line);font-size:13px;color:var(--dim);line-height:1.5}
 .err{color:var(--danger);font-size:13px;font-weight:400;min-height:0;margin:0}.err:empty{display:none}
-.note{background:#FDF6EA;border:1px solid #EBC98F;border-radius:12px;padding:12px 16px;margin:0 0 24px;color:var(--body);max-width:640px}
+.note{background:var(--amber-soft);border:1px solid rgba(232,163,61,.4);border-radius:12px;padding:12px 16px;margin:0 0 24px;color:var(--body);max-width:640px}
 .dim{color:var(--dim)}a{color:var(--text)}
 .split{display:grid;grid-template-columns:200px minmax(0,1fr);gap:48px;align-items:start}.side{display:flex;flex-direction:column;gap:2px}
 .side button{text-align:left}
-.lock{font-size:12px;font-weight:400;color:var(--body)}.check{flex-direction:row;align-items:center;gap:8px;color:var(--text);font-size:13px;font-weight:400}.check input{width:16px;height:16px;margin:0;accent-color:var(--text)}
+.lock{font-size:12px;font-weight:400;color:var(--body)}.check{flex-direction:row;align-items:center;gap:8px;color:var(--text);font-size:13px;font-weight:400}.check input{width:16px;height:16px;margin:0;accent-color:var(--amber)}
 input:disabled,select:disabled,textarea:disabled{background:var(--fill);color:var(--dim)}.bad{color:var(--danger)!important}
 .setup{display:grid;grid-template-columns:240px minmax(0,640px);gap:48px;align-items:start}
 .steps{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:2px}
 .steps li{display:flex;align-items:center;gap:10px;height:38px;padding:0 10px;border-radius:8px;color:var(--dim)}
 .steps li.on{background:var(--surface);color:var(--text);font-weight:600;box-shadow:0 0 0 1px var(--line)}
 .steps b{width:22px;height:22px;border-radius:11px;display:grid;place-items:center;font-size:12px;font-weight:600;background:var(--row);color:var(--dim);flex:none}
-.steps li.on b{background:var(--amber);color:var(--text)}.steps li.done b{color:var(--ok)}
+.steps li.on b{background:var(--amber);color:var(--on-amber)}.steps li.done b{color:var(--ok)}
 .setup aside p{margin:24px 0 0;padding:0 10px;font-size:12px;color:var(--dim);line-height:1.5}
 .setup section>p.dim{margin:8px 0 24px;line-height:1.5;max-width:58ch}
 .path{word-break:break-all}
 @media (max-width:860px){.setup{grid-template-columns:minmax(0,1fr);gap:24px}.steps{flex-direction:row;overflow-x:auto}.steps li{white-space:nowrap}.setup aside p{display:none}}
-@media (max-width:720px){header{padding:10px 16px;gap:8px 12px}nav{order:3;flex:1 0 100%;overflow-x:auto;margin:0 -16px;padding:0 12px 4px}
-  .me span:last-child{display:none}main{padding:24px 16px 48px}h1{font-size:24px}
+@media (max-width:860px){.shell{grid-template-columns:minmax(0,1fr)}.rail{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;border-right:0;border-bottom:1px solid var(--line)}
+  nav{order:3;flex:1 0 100%;flex-direction:row;gap:2px;overflow-x:auto;scrollbar-width:none}nav section{flex-direction:row}nav h4{display:none}nav button svg{display:none}
+  .brand{flex:1}.who{margin:0;padding:0;border:0}.me{flex:none}.me span:last-child{display:none}.find{order:2;flex:1 0 100%}}
+@media (max-width:720px){main{padding:24px 16px 48px}h1{font-size:22px}.bar h1{flex:1 1 100%}
   .split,.grid{grid-template-columns:minmax(0,1fr)}.split{gap:20px}.side{flex-direction:row;overflow-x:auto;margin:0 -16px;padding:0 16px}
-  .stat{grid-template-columns:1fr 1fr}.stat div{border-left:0;border-top:1px solid var(--row)}.stat div:nth-child(-n+2){border-top:0}}
+}
 </style>
 </head>
 <body>
@@ -318,7 +324,7 @@ async function render() {
   const app = $('#app');
   if (!token) {
     if (!health.name) health = await api('/api/health').catch(() => ({}));
-    app.innerHTML = `<main class="login-page"><form class="login" id="login"><div class="head"><h1>Sign in to ${esc(health.name || 'Hangar')}</h1><p>${esc(location.host)}</p></div>
+    app.innerHTML = `<main class="login-page"><form class="login" id="login"><div class="head"><span class="brand" style="padding:0 0 12px"><span class="mark" aria-hidden="true">${esc((health.name || 'H')[0])}</span></span><h1>Sign in to ${esc(health.name || 'Hangar')}</h1><p>${esc(location.host)}</p></div>
       <label>Email<input name="email" type="email" required autocomplete="username"></label>
       <label>Password<input name="password" type="password" required autocomplete="current-password"></label><p class="err" id="loginErr" role="alert"></p><button class="btn primary">Sign in</button>
       <p class="foot">Got an invitation email? Open its link to set your password. Clients open shares from their link and don't need an account.</p></form></main>`;
@@ -336,11 +342,13 @@ async function render() {
   if (page === 'people') page = 'users';
   if (!tabs.includes(page) && page !== 'search') page = 'shoots';
   const LABELS = { shoots: 'Library', users: 'People', activity: 'Activity' + (unread ? ` <span class="badge n">${unread}</span>` : '') };
-  app.innerHTML = `<header><span class="brand">${ws.logo ? `<img src="${esc(ws.logo)}" alt="">` : ''}<strong>${esc(ws.name || 'Hangar')}</strong></span><nav aria-label="Main">${(() => { const MORE = ['teams', 'users', 'trash', 'server', 'settings'], btn = (t) => `<button data-page="${t}" ${t === page ? 'aria-current="page"' : ''}>${LABELS[t] || t[0].toUpperCase() + t.slice(1)}</button>`;
-      const main = tabs.filter((t) => t !== 'account' && !MORE.includes(t)), more = tabs.filter((t) => MORE.includes(t));
-      return main.map(btn).join('') + (more.length ? `<details class="more"><summary ${more.includes(page) ? 'aria-current="page"' : ''}>${more.includes(page) ? (LABELS[page] || page[0].toUpperCase() + page.slice(1)) : 'More'}</summary><div>${more.map(btn).join('')}</div></details>` : ''); })()}</nav>
+  const GROUPS = [['Library', ['shoots', 'projects', 'clients']], ['Work', ['activity', 'board', 'schedule', 'deliveries']], ['Workspace', ['teams', 'users', 'trash', 'server', 'settings']]];
+  const btn = (t) => `<button data-page="${t}" ${t === page ? 'aria-current="page"' : ''}>${LABELS[t] || t[0].toUpperCase() + t.slice(1)}</button>`;
+  app.innerHTML = `<div class="shell"><aside class="rail"><span class="brand">${ws.logo ? `<img src="${esc(ws.logo)}" alt="">` : `<span class="mark" aria-hidden="true">${esc((ws.name || 'H')[0])}</span>`}<strong>${esc(ws.name || 'Hangar')}</strong></span>
     <form class="find" id="findForm" role="search"><input name="q" type="search" placeholder="Search footage" aria-label="Search footage" value="${esc(page === 'search' ? query.get('q') || '' : '')}"></form>
-    <span class="who"><button class="me" data-page="account" ${page === 'account' ? 'aria-current="page"' : ''} aria-label="Your account, ${esc(me.user.name)}"><span class="ini">${initials(me.user.name || me.user.email)}</span><span>${esc(me.user.name)}</span></button><button class="btn ghost" id="signout">Sign out</button></span></header><main id="main"><p class="dim">Loading</p></main>`;
+    <nav aria-label="Main">${GROUPS.map(([g, list]) => { const shown = list.filter((t) => tabs.includes(t)); return shown.length ? `<section><h4>${g}</h4>${shown.map(btn).join('')}</section>` : ''; }).join('')}</nav>
+    <span class="who"><button class="me" data-page="account" ${page === 'account' ? 'aria-current="page"' : ''} aria-label="Your account, ${esc(me.user.name)}"><span class="ini">${initials(me.user.name || me.user.email)}</span><span>${esc(me.user.name)}<small>${esc(location.host)}</small></span></button><button class="btn ghost" id="signout" title="Sign out">Sign out</button></span></aside>
+    <main id="main"><p class="dim">Loading</p></main></div>`;
   if (wizardActive()) { $('nav').style.display = 'none'; $('#main').innerHTML = await wizard(); return; }
   afterRender = null;
   $('#main').innerHTML = await pages[page]();

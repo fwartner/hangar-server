@@ -2,21 +2,21 @@
  * activity. Loaded after the inline script in admin.html and shares its globals (api, data, pages, render, go…). */
 'use strict';
 document.head.insertAdjacentHTML('beforeend', `<style>
-nav button{padding:0 9px!important}.find{margin-left:8px}.find input{height:34px;width:180px;border-radius:8px;background:var(--fill);border-color:transparent}
-.find input:focus{background:var(--surface)}
-.badge{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;margin-left:6px;border-radius:9px;background:var(--amber);color:var(--text);font-size:11px;font-weight:600}
+.find input{height:30px;border-radius:7px;background:var(--page);border-color:var(--line);font-size:13px}
+.find input:focus{background:var(--page)}
+.badge{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;margin-left:6px;border-radius:9px;background:var(--amber);color:var(--on-amber);font-size:11px;font-weight:600;margin-left:auto}
 .seg{display:inline-flex;padding:2px;border-radius:8px;background:var(--fill)}.seg button{height:30px;border:0;background:none;padding:0 12px;border-radius:6px;font:inherit;font-size:13px;color:var(--body);cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--surface);color:var(--text);font-weight:600;box-shadow:0 0 0 1px var(--line)}
-.month{margin:28px 0 12px;font-size:15px;font-weight:600}.month:first-of-type{margin-top:0}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:24px 16px}
+.month{display:flex;align-items:baseline;gap:10px;margin:28px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--line);font-size:13px;font-weight:600}.month span{font-weight:400;color:var(--dim)}.month:first-of-type{margin-top:0}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:20px 14px}
 .card{display:flex;flex-direction:column;gap:8px;text-decoration:none;color:inherit}
-.frame{display:block;position:relative;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#2A2A28}.frame img{width:100%;height:100%;object-fit:cover;display:block}
+.frame{display:block;position:relative;aspect-ratio:16/9;border-radius:6px;overflow:hidden;background:#000;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}.frame img{width:100%;height:100%;object-fit:cover;display:block}
 .frame .len{position:absolute;right:6px;bottom:6px;padding:1px 6px;border-radius:5px;background:rgba(0,0,0,.66);color:#fff;font-size:11px}
-.card:hover .frame{box-shadow:0 0 0 2px var(--amber)}.card b{font-weight:600;display:block}.card .sub{margin:2px 0 0;display:block}
+.card:hover .frame,.card:focus-visible .frame{box-shadow:0 0 0 2px var(--amber)}.card:focus-visible{outline:0}.card b{font-weight:600;display:block}.card .sub{margin:2px 0 0;display:block}
 nav{overflow-x:auto;scrollbar-width:none}nav::-webkit-scrollbar{display:none}
 .shoot{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:28px;align-items:start}
 .back{display:inline-block;margin-bottom:12px;color:var(--dim);text-decoration:none;font-size:13px}.back:hover{color:var(--text)}
-.player{background:#111110;border-radius:12px;overflow:hidden}.player video{display:block;width:100%;aspect-ratio:16/9;background:#000}
+.player{background:#0B0B0A;border:1px solid var(--line);border-radius:8px;overflow:hidden}.player video{display:block;width:100%;aspect-ratio:16/9;background:#000}
 .track{position:relative;height:22px;margin:0 12px 10px;border-radius:4px;background:#2A2A28;cursor:pointer}
 .track i{position:absolute;top:4px;width:6px;height:14px;margin-left:-3px;border-radius:2px;background:var(--amber)}.track .ph{position:absolute;top:0;bottom:0;width:2px;background:#fff}
 .pbar{display:flex;align-items:center;gap:12px;padding:8px 12px;color:#E6E6E3;font-size:13px}.pbar .n{font-size:13px}
@@ -24,7 +24,7 @@ nav{overflow-x:auto;scrollbar-width:none}nav::-webkit-scrollbar{display:none}
 .strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
 .strip a{display:flex;flex-direction:column;gap:4px;min-width:0;text-decoration:none;color:inherit;font-size:12px}
 .strip a>span:not(.frame){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.strip a[aria-current=true] .frame{box-shadow:0 0 0 2px var(--amber)}
-.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px}
 .panel+.panel{margin-top:16px}.panel h2{font-size:15px}
 dl.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0;font-size:13px}dl.kv dt{color:var(--dim)}dl.kv dd{margin:0;text-align:right}
 .rate{display:flex;gap:2px}.rate button{width:28px;height:28px;border:0;background:none;font-size:18px;cursor:pointer;color:var(--input);padding:0}.rate button.on{color:var(--amber)}
@@ -36,10 +36,11 @@ dl.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0;font-siz
 .mention{font-weight:600}
 .compose{display:flex;flex-direction:column;gap:8px}.compose textarea{min-height:64px}.compose .row{display:flex;align-items:center;gap:8px}
 .feed{display:flex;flex-direction:column}.feed a{display:flex;gap:16px;padding:12px 0;border-bottom:1px solid var(--row);text-decoration:none;color:inherit}
-.feed a:hover{background:var(--fill)}.feed time{width:56px;flex:none;color:var(--dim);font-size:13px}
+.feed a:hover{background:var(--row)}.feed time{width:56px;flex:none;color:var(--dim);font-size:13px}
 .results h2{margin:28px 0 12px}
-@media (max-width:1000px){.shoot{grid-template-columns:minmax(0,1fr)}.find input{width:160px}}
-@media (max-width:720px){.find{order:2;flex:1}.find input{width:100%}.bar>div:first-child{flex:1 1 100%}.bar h1{font-size:24px}}
+@media (max-width:1000px){.shoot{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:860px){.find{order:2;flex:1 0 100%}.find input{width:100%}}
+@media (max-width:720px){.bar>div:first-child{flex:1 1 100%}.bar h1{font-size:24px}}
 </style>`);
 
 const media = (id, kind) => `/api/assets/${id}/${kind}?token=${encodeURIComponent(token)}`;
@@ -67,7 +68,10 @@ function library() {
   if (!rows.length) return toggle + `<p class="dim">No footage here yet. Upload from the Mac or iPhone app, or drop card dumps into the ingest folder.</p>`;
   const months = new Map();
   for (const s of rows) { const k = new Date(s.startAt).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }); months.set(k, [...(months.get(k) || []), s]); }
-  return toggle + [...months].map(([m, list]) => `<h2 class="month">${esc(m)}</h2><div class="cards">${list.map((s) => `<a class="card" href="#/shoots/${esc(s.id)}">
+  const clips = data.assets.filter((a) => rows.some((s) => s.id === a.shootId)), sum = (k) => rows.reduce((t, s) => t + (s[k] || 0), 0);
+  const stats = `<div class="stat"><div><b>${rows.length}</b><span>${rows.length === 1 ? 'shoot' : 'shoots'}</span></div><div><b>${clips.length}</b><span>clips</span></div>
+    <div><b>${new Set(clips.map(camName)).size}</b><span>cameras</span></div><div><b>${len(sum('runtime'))}</b><span>footage</span></div><div><b>${bytes(sum('size'))}</b><span>on disk</span></div></div>`;
+  return toggle + stats + [...months].map(([m, list]) => `<h2 class="month">${esc(m)}<span class="n">${list.length} ${list.length === 1 ? 'shoot' : 'shoots'}, ${len(list.reduce((t, s) => t + (s.runtime || 0), 0))}</span></h2><div class="cards">${list.map((s) => `<a class="card" href="#/shoots/${esc(s.id)}">
     ${frame(poster(s.id), `<span class="len n">${len(s.runtime)}</span>`)}<span><b>${esc(s.name)}</b><span class="sub n">${day(s.startAt)}, ${s.assetCount} ${s.assetCount === 1 ? 'clip' : 'clips'}${s.place ? ', ' + esc(s.place) : ''}</span>
     <span class="sub">${cams(s)}${s.projectId ? ' · ' + name('projects', s.projectId) : ' · Inbox'}</span></span></a>`).join('')}</div>`).join('');
 }
@@ -477,13 +481,13 @@ document.addEventListener('click', async (e) => {
 document.head.insertAdjacentHTML('beforeend', `<style>
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--line);gap:1px}
 .cal .h{background:var(--fill);padding:8px 10px;font-size:12px;color:var(--dim)}.cal .d{background:var(--surface);min-height:112px;padding:8px;display:flex;flex-direction:column;gap:4px}
-.cal .d.out{background:#FAFAF9;color:var(--dim)}.cal .d.today .num{background:var(--amber);color:var(--text);border-radius:11px;width:22px;height:22px;display:grid;place-items:center}
+.cal .d.out{background:var(--page);color:var(--dim)}.cal .d.today .num{background:var(--amber);color:var(--on-amber);border-radius:11px;width:22px;height:22px;display:grid;place-items:center}
 .cal .num{font-size:12px;font-variant-numeric:tabular-nums}.cal a{display:block;padding:4px 6px;border-radius:6px;background:var(--fill);font-size:12px;text-decoration:none;color:var(--text);border-left:3px solid var(--input)}
 .cal a.warn{border-left-color:var(--danger)}
 .sheet{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:28px;display:flex;flex-direction:column;gap:24px}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px}.facts div{display:flex;flex-direction:column;gap:2px}.facts span{font-size:12px;color:var(--dim)}.facts b{font-size:17px;font-weight:600}
 .sheet h2{font-size:15px;margin:0 0 8px}
-@media print{header,.back,.noprint,.find{display:none!important}main{padding:0;max-width:none}.sheet{border:0;padding:0}body{background:#fff}}
+@media print{.rail,.back,.noprint,.find{display:none!important}.shell{display:block}main{padding:0;max-width:none}.sheet{border:0;padding:0}body{background:#fff}}
 @media (max-width:720px){.cal{grid-template-columns:1fr}.cal .h,.cal .d.out:not(:has(a)){display:none}.cal .d{min-height:0}}</style>`);
 const dayLong = (d) => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const ymd = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
