@@ -17,7 +17,7 @@ class ShootPatchDto {
   @Allow() name?: unknown; @Allow() tags?: unknown; @Allow() notes?: unknown; @Allow() projectId?: unknown;
 }
 class AssetPatchDto {
-  @Allow() rating?: unknown; @Allow() rejected?: unknown; @Allow() notes?: unknown; @Allow() tags?: unknown; @Allow() markers?: unknown;
+  @Allow() rating?: unknown; @Allow() rejected?: unknown; @Allow() notes?: unknown; @Allow() tags?: unknown; @Allow() markers?: unknown; @Allow() inPoint?: unknown; @Allow() outPoint?: unknown;
 }
 
 @Controller('api')
@@ -68,6 +68,13 @@ export class LibraryController {
       data.markers = b.markers.filter((m: any) => Number.isFinite(m?.t) && m.t >= 0).slice(0, 200)
         .map((m: any) => ({ t: Math.round(m.t * 1000) / 1000, label: String(m.label ?? '').slice(0, 200) }));
     }
+    for (const k of ['inPoint', 'outPoint'] as const) {
+      const v = b[k];
+      if (v === null) data[k] = null;
+      else if (v !== undefined) { if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) throw fail(400, 'In and out are seconds into the clip'); data[k] = Math.round(v * 1000) / 1000; }
+    }
+    const inP = 'inPoint' in data ? data.inPoint : a.inPoint, outP = 'outPoint' in data ? data.outPoint : a.outPoint;
+    if (inP != null && outP != null && (outP as number) <= (inP as number)) throw fail(400, 'Out has to come after in');
     if (!Object.keys(data).length) throw fail(400, 'Nothing to change');
     await this.db.tx(async (tx) => tx.asset.update({ where: { id }, data: { ...data, seq: await nextSeq(tx) } }));
     return getAsset(this.db, id);

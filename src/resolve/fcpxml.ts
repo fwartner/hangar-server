@@ -5,6 +5,8 @@ export type ClipIn = {
   id: string; fileName: string; path: string /* relative to root */; capturedAt: string; duration: number | null;
   width: number; height: number; fps: number | null; roll: string; camera: string; rating: number; rejected: boolean;
   markers: { t: number; label: string }[]; notes: string; kind: string;
+  /** Selected range in seconds (I and O in the apps); the export uses only that part. */
+  inPoint?: number | null; outPoint?: number | null;
 };
 export type Preset = 'stacked' | 'chronological' | 'selects' | 'percamera';
 
@@ -38,15 +40,17 @@ export function buildFcpxml(opts: { name: string; root: string; clips: ClipIn[];
       <media-rep kind="original-media" src="${esc(pathToFileURL(join(opts.root, c.path)).href)}"/>
     </asset>`);
   const ref = (c: ClipIn) => `a${clips.indexOf(c) + 1}`;
+  const cin = (c: ClipIn) => Math.min(Math.max(0, c.inPoint ?? 0), c.duration!);
+  const clen = (c: ClipIn) => Math.max(Math.min(c.duration!, c.outPoint ?? c.duration!) - cin(c), 1 / fps);
   const markers = (c: ClipIn) => [...c.markers.map((m) => ({ t: m.t, label: m.label })),
     ...(c.rating ? [{ t: 0, label: `${'★'.repeat(c.rating)}${c.notes ? ` ${c.notes}` : ''}` }] : c.notes ? [{ t: 0, label: c.notes }] : [])]
     .map((m) => `<marker start="${t(m.t)}" duration="${fn}/${fd}s" value="${esc(m.label)}"/>`).join('');
   const clipEl = (c: ClipIn, offset: number, lane?: number) =>
-    `<asset-clip ref="${ref(c)}" name="${esc(c.fileName)}"${lane ? ` lane="${lane}"` : ''} offset="${t(offset)}" start="0s" duration="${t(c.duration!)}">${markers(c)}</asset-clip>`;
+    `<asset-clip ref="${ref(c)}" name="${esc(c.fileName)}"${lane ? ` lane="${lane}"` : ''} offset="${t(offset)}" start="${t(cin(c))}" duration="${t(clen(c))}">${markers(c)}</asset-clip>`;
 
   const sequential = (list: ClipIn[]) => {
     let at = 0;
-    const body = list.map((c) => { const el = clipEl(c, at); at += frames(c.duration!) * fn / fd; return el; });
+    const body = list.map((c) => { const el = clipEl(c, at); at += frames(clen(c)) * fn / fd; return el; });
     return { body: body.join('\n          '), dur: at };
   };
   const project = (name: string, spine: { body: string; dur: number }) => `      <project name="${esc(name)}">
@@ -72,8 +76,8 @@ export function buildFcpxml(opts: { name: string; root: string; clips: ClipIn[];
     // stacked: real-time layout, one lane per camera roll above an empty gap on V1.
     const t0 = clips.length ? Date.parse(clips[0].capturedAt) : 0;
     const rolls = [...new Set(clips.map((c) => c.roll))].sort();
-    const end = Math.max(1, ...clips.map((c) => (Date.parse(c.capturedAt) - t0) / 1000 + c.duration!));
-    const lanes = clips.map((c) => clipEl(c, (Date.parse(c.capturedAt) - t0) / 1000, rolls.indexOf(c.roll) + 1)).join('\n            ');
+    const end = Math.max(1, ...clips.map((c) => (Date.parse(c.capturedAt) - t0) / 1000 + cin(c) + clen(c)));
+    const lanes = clips.map((c) => clipEl(c, (Date.parse(c.capturedAt) - t0) / 1000 + cin(c), rolls.indexOf(c.roll) + 1)).join('\n            ');
     projects = [project(opts.name, { body: `<gap name="Gap" offset="0s" start="0s" duration="${t(end)}">\n            ${lanes}\n          </gap>`, dur: end })];
   }
 

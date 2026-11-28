@@ -10,7 +10,8 @@ export const VERSION = '0.4.0';
 @Public() @Controller()
 export class AdminController {
   private readonly page = readFileSync(join(__dirname, 'admin.html'));
-  private readonly scripts: Record<string, Buffer> = { 'app.js': readFileSync(join(__dirname, 'app.js')), 'tool.js': readFileSync(join(__dirname, 'tool.js')) };
+  private readonly files: Record<string, [Buffer, string]> = Object.fromEntries([['app.js', 'text/javascript; charset=utf-8'], ['tool.js', 'text/javascript; charset=utf-8'],
+    ['sans-latin.woff2', 'font/woff2'], ['sans-latin-ext.woff2', 'font/woff2']].map(([f, t]) => [f, [readFileSync(join(__dirname, f)), t]]));
   constructor(private readonly settings: SettingsService) {}
 
   @Get('api/health')
@@ -31,10 +32,10 @@ export class AdminController {
 
   @Get('admin/:file')
   app(@Param('file') file: string, @Res() res: Response) {
-    const body = this.scripts[file];
-    if (!body) return res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found');
-    res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' });
-    res.end(body);
+    const hit = this.files[file];
+    if (!hit) return res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found');
+    res.writeHead(200, { 'content-type': hit[1], 'cache-control': file.endsWith('.woff2') ? 'public, max-age=31536000, immutable' : 'no-cache' });
+    res.end(hit[0]);
   }
 }
 

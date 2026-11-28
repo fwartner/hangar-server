@@ -169,3 +169,12 @@ test('totp: RFC 6238 vector, base32 round trip, drift window', async () => {
   assert.ok(!verify(secret, code(secret, now - 90_000), now), 'three steps late does not');
   assert.ok(!verify(secret, 'abcdef', now));
 });
+
+test('FCPXML: in and out points trim the clip and move it in the real-time layout', () => {
+  const c = { id: 'c1', fileName: 'c1.MP4', path: 'c1.MP4', capturedAt: '2026-11-05T15:00:00Z', duration: 10, width: 3840, height: 2160, fps: 25, roll: 'A',
+    camera: 'Sony FX3', rating: 3, rejected: false, markers: [], notes: '', kind: 'video', inPoint: 2, outPoint: 6 };
+  const seq = buildFcpxml({ name: 'T', root: '/r', clips: [c], preset: 'chronological', minRating: 0 });
+  assert.match(seq, /offset="0s" start="50\/25s" duration="100\/25s"/, 'only seconds 2 to 6 are used');
+  const stacked = buildFcpxml({ name: 'T', root: '/r', clips: [c], preset: 'stacked', minRating: 0 });
+  assert.match(stacked, /lane="1" offset="50\/25s" start="50\/25s"/, 'stays at its real time of day');
+});

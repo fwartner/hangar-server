@@ -8,7 +8,7 @@ import type { Comment } from '../generated/prisma/client';
 import { PermissionsService, type User } from '../permissions/permissions.service';
 import { DbService, nextSeq } from '../prisma/db.service';
 
-class CommentDto { @Allow() body?: unknown; @Allow() timecode?: unknown; @Allow() parentId?: unknown; @Allow() resolved?: unknown; }
+class CommentDto { @Allow() body?: unknown; @Allow() timecode?: unknown; @Allow() drawing?: unknown; @Allow() parentId?: unknown; @Allow() resolved?: unknown; }
 
 /** `@Mia Becker`, `@mia` (first name) or `@mia@studio.de` → ids of the given users that the text names. */
 export function findMentions(body: string, users: { id: string; name: string; email: string }[]) {
@@ -40,7 +40,7 @@ export class CommentsController {
     const ids = [...new Set(list.map((c) => c.authorId).filter((x): x is string => !!x))];
     const names = new Map((await this.db.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
     return list.map((c) => ({ id: c.id, assetId: c.assetId, parentId: c.parentId, author: c.authorId ? { id: c.authorId, name: names.get(c.authorId) ?? 'Former member' } : null,
-      body: c.body, timecode: c.timecode, mentions: c.mentions as string[], resolved: c.resolved, createdAt: c.createdAt.toISOString(), updatedAt: c.updatedAt.toISOString() }));
+      body: c.body, timecode: c.timecode, drawing: c.drawing ?? null, mentions: c.mentions as string[], resolved: c.resolved, createdAt: c.createdAt.toISOString(), updatedAt: c.updatedAt.toISOString() }));
   }
 
   /** Bumps the clip's seq so the apps' sync picks up the new comment count. */
@@ -72,7 +72,11 @@ export class CommentsController {
     const visible = [];
     for (const p of people) if (await this.perms.can({ ...p, role: p.role as User['role'], mustChangePassword: false, tokenId: '' }, 'shoot.view', { shoot: a.shoot })) visible.push(p);
     const mentions = findMentions(body, visible);
-    const c = await this.db.comment.create({ data: { assetId: id, parentId, authorId: user.id, body, timecode, mentions } });
+    // Up to 40 strokes of 400 points, coordinates rounded to 0..1 of the picture.
+    const drawing = Array.isArray(b.drawing) ? b.drawing.slice(0, 40).map((st: unknown) => Array.isArray(st) ? st.slice(0, 400)
+      .filter((p: any) => Array.isArray(p) && p.every((n: unknown) => typeof n === 'number' && n >= 0 && n <= 1)).map((p: number[]) => [Math.round(p[0] * 1000) / 1000, Math.round(p[1] * 1000) / 1000]) : [])
+      .filter((st: unknown[]) => st.length > 1) : null;
+    const c = await this.db.comment.create({ data: { assetId: id, parentId, authorId: user.id, body, timecode, mentions, ...(drawing?.length ? { drawing } : {}) } });
     await this.touch(id, a.shootId);
     this.events.emit(Events.commentCreated, { commentId: c.id, assetId: id, shootId: a.shootId, userId: user.id, mentions });
     return (await this.json([c]))[0];
