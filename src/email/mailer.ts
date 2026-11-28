@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import net from 'node:net';
 import tls from 'node:tls';
 
-/** Minimal senders: Postmark over HTTPS (primary) and plain SMTP with STARTTLS/TLS and AUTH PLAIN. Text mails only. */
-export type Mail = { to: string; subject: string; text: string };
+/** Minimal senders: Postmark over HTTPS (primary) and plain SMTP with STARTTLS/TLS and AUTH PLAIN. Text, or text + HTML as multipart/alternative. */
+export type Mail = { to: string; subject: string; text: string; html?: string };
 export type From = { address: string; name: string };
 export type Smtp = { host: string; port: number; user: string; password: string };
 
@@ -15,7 +15,7 @@ export async function sendPostmark(token: string, from: From, m: Mail, fetchImpl
   const r = await fetchImpl('https://api.postmarkapp.com/email', {
     method: 'POST',
     headers: { accept: 'application/json', 'content-type': 'application/json', 'x-postmark-server-token': token },
-    body: JSON.stringify({ From: fromHeader(from), To: m.to, Subject: m.subject, TextBody: m.text, MessageStream: 'outbound' }),
+    body: JSON.stringify({ From: fromHeader(from), To: m.to, Subject: m.subject, TextBody: m.text, ...(m.html ? { HtmlBody: m.html } : {}), MessageStream: 'outbound' }),
     signal: AbortSignal.timeout(20_000),
   });
   const out = await r.json().catch(() => ({})) as { ErrorCode?: number; Message?: string };
@@ -24,10 +24,14 @@ export async function sendPostmark(token: string, from: From, m: Mail, fetchImpl
 
 /** RFC 5322 message, body base64 so line length and leading dots never matter. */
 export function buildMessage(from: From, m: Mail, date = new Date()) {
-  const body = Buffer.from(m.text.replace(/\r?\n/g, '\r\n')).toString('base64').replace(/.{76}/g, '$&\r\n');
-  return [`From: ${fromHeader(from)}`, `To: ${clean(m.to)}`, `Subject: ${header(clean(m.subject))}`, `Date: ${date.toUTCString()}`,
-    `Message-ID: <${randomUUID()}@${from.address.split('@')[1] ?? 'hangar'}>`, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=utf-8',
-    'Content-Transfer-Encoding: base64', '', body].join('\r\n');
+  const b64 = (t: string) => Buffer.from(t.replace(/\r?\n/g, '\r\n')).toString('base64').replace(/.{76}/g, '$&\r\n');
+  const head = [`From: ${fromHeader(from)}`, `To: ${clean(m.to)}`, `Subject: ${header(clean(m.subject))}`, `Date: ${date.toUTCString()}`,
+    `Message-ID: <${randomUUID()}@${from.address.split('@')[1] ?? 'hangar'}>`, 'MIME-Version: 1.0'];
+  if (!m.html) return [...head, 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64', '', b64(m.text)].join('\r\n');
+  const boundary = `hangar-${randomUUID()}`;
+  const part = (type: string, body: string) => [`--${boundary}`, `Content-Type: ${type}; charset=utf-8`, 'Content-Transfer-Encoding: base64', '', b64(body)];
+  return [...head, `Content-Type: multipart/alternative; boundary="${boundary}"`, '',
+    ...part('text/plain', m.text), ...part('text/html', m.html), `--${boundary}--`, ''].join('\r\n');
 }
 
 class Conversation {

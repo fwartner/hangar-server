@@ -10,7 +10,7 @@ export const GROUPS: { id: Group; label: string }[] = [
   { id: 'setup', label: 'Setup' },
 ];
 
-type Base = { group: Group; label: string; description: string; env?: string; secret?: boolean; hidden?: boolean };
+type Base = { group: Group; label: string; description: string; env?: string; secret?: boolean; hidden?: boolean; labels?: Record<string, string> };
 export type Def =
   | Base & { type: 'string'; default: string; max: number; pattern?: RegExp; patternHint?: string; multiline?: boolean }
   | Base & { type: 'number'; default: number; min: number; max: number; integer?: boolean }
@@ -26,8 +26,8 @@ const bool = (group: Group, label: string, description: string, d: boolean, o: P
   ({ type: 'boolean', group, label, description, default: d, ...o }) as const;
 const oneOf = <const T extends string>(group: Group, label: string, description: string, options: readonly T[], d: NoInfer<T>, o: Partial<Base> = {}) =>
   ({ type: 'enum', group, label, description, options, default: d as T, ...o }) as const;
-const list = <const T extends string>(group: Group, label: string, description: string, options: readonly T[], d: NoInfer<T>[]) =>
-  ({ type: 'list', group, label, description, options, default: d as readonly T[] }) as const;
+const list = <const T extends string>(group: Group, label: string, description: string, options: readonly T[], d: NoInfer<T>[], o: Partial<Base> = {}) =>
+  ({ type: 'list', group, label, description, options, default: d as readonly T[], ...o }) as const;
 
 const URL_RE = /^https?:\/\/[^\s/]+(\/\S*)?$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -41,7 +41,8 @@ export const REGISTRY = {
     { max: 400_000, pattern: /^(https:\/\/\S+|data:image\/(png|jpeg|svg\+xml|webp);base64,[A-Za-z0-9+/=]+)$/, patternHint: 'an https or data:image URL' }),
   'workspace.accentColor': string('workspace', 'Colour on client pages', 'Buttons and links on the share pages your clients open.', '#24476B',
     { max: 7, pattern: /^#[0-9a-fA-F]{6}$/, patternHint: 'a #RRGGBB color' }),
-  'workspace.emailLanguage': oneOf('workspace', 'Client email language', 'Language of emails sent to clients and team members.', ['en', 'de'], 'en'),
+  'workspace.emailLanguage': oneOf('workspace', 'Client email language', 'Language of emails sent to clients and team members.', ['en', 'de'], 'en',
+    { labels: { en: 'English', de: 'German' } }),
   'workspace.businessAddress': string('workspace', 'Business address', 'Printed in the footer of emails and share pages.', '', { max: 500, multiline: true }),
 
   'storage.freePath': string('storage', 'Free-space folder', 'Folder whose disk the "free" number reports. Empty = the library. Use /cache when the library is object storage.', '',
@@ -71,9 +72,11 @@ export const REGISTRY = {
   'security.passwordMinLength': number('security', 'Minimum password length', 'For new and changed passwords (accounts and share links).', 10, 8, 128, { integer: true }),
 
   'team.invitesEnabled': bool('team', 'Invitation emails', 'Email new users a sign-in link when an admin creates their account.', true),
-  'team.defaultRole': oneOf('team', 'Default role', 'Role of new users when none is picked.', ['member', 'admin'], 'member'),
+  'team.defaultRole': oneOf('team', 'Default role', 'Role of new users when none is picked.', ['member', 'admin'], 'member',
+    { labels: { member: 'Member', admin: 'Admin' } }),
 
-  'email.provider': oneOf('email', 'Provider', 'How Hangar sends email. Postmark is recommended.', ['none', 'postmark', 'smtp'], 'none', { env: 'HANGAR_EMAIL_PROVIDER' }),
+  'email.provider': oneOf('email', 'Provider', 'How Hangar sends email. Postmark is recommended.', ['none', 'postmark', 'smtp'], 'none',
+    { env: 'HANGAR_EMAIL_PROVIDER', labels: { none: 'No email', postmark: 'Postmark', smtp: 'SMTP server' } }),
   'email.postmarkToken': string('email', 'Postmark server token', 'Server API token from postmarkapp.com.', '', { env: 'HANGAR_POSTMARK_TOKEN', secret: true, max: 200 }),
   'email.smtpHost': string('email', 'SMTP host', 'e.g. smtp.example.com', '', { env: 'HANGAR_SMTP_HOST', max: 200, pattern: /^[A-Za-z0-9.-]+$/, patternHint: 'a host name' }),
   'email.smtpPort': number('email', 'SMTP port', '587 (STARTTLS) or 465 (TLS).', 587, 1, 65535, { env: 'HANGAR_SMTP_PORT', integer: true }),
@@ -82,8 +85,11 @@ export const REGISTRY = {
   'email.fromAddress': string('email', 'From address', 'Sender address; must be verified with your provider.', '',
     { env: 'HANGAR_EMAIL_FROM', max: 200, pattern: EMAIL_RE, patternHint: 'an email address' }),
   'email.senderName': string('email', 'Sender name', 'Name shown as the sender. Empty = workspace name.', '', { max: 80 }),
-  'email.notifications': list('email', 'Notifications', 'share.created: the creator gets the link · trash.deleted: admins hear about deleted footage · import.failed: admins hear about failed imports.',
-    NOTIFICATION_KINDS, ['trash.deleted', 'import.failed']),
+  'email.notifications': list('email', 'Notifications', 'Who gets an email when something happens.',
+    NOTIFICATION_KINDS, ['trash.deleted', 'import.failed'], { labels: {
+      'share.created': 'A share link is created (the creator gets the link)',
+      'trash.deleted': 'Footage moves to the Trash (admins)',
+      'import.failed': 'An import fails (admins)' } }),
 
   'integrations.mcpEnabled': bool('integrations', 'MCP server', 'Let AI assistants reach this server over the Model Context Protocol.', false, { env: 'HANGAR_MCP' }),
 
@@ -116,9 +122,9 @@ export function validate(d: Def, v: unknown): { value: unknown } | { error: stri
       return { value: n };
     }
     case 'boolean': return typeof v === 'boolean' ? { value: v } : { error: 'Must be true or false' };
-    case 'enum': return typeof v === 'string' && d.options.includes(v) ? { value: v } : { error: `Must be one of ${d.options.join(', ')}` };
+    case 'enum': return typeof v === 'string' && d.options.includes(v) ? { value: v } : { error: `Must be one of ${d.options.map((o) => d.labels?.[o] ?? o).join(', ')}` };
     case 'list': {
-      if (!Array.isArray(v) || v.some((x) => typeof x !== 'string' || !d.options.includes(x))) return { error: `Must be a list of ${d.options.join(', ')}` };
+      if (!Array.isArray(v) || v.some((x) => typeof x !== 'string' || !d.options.includes(x))) return { error: `Must be a list of ${d.options.map((o) => d.labels?.[o] ?? o).join(', ')}` };
       return { value: [...new Set(v)] };
     }
   }

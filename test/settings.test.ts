@@ -101,3 +101,38 @@ test('mail: message headers are encoded, Postmark gets the token header and erro
   await assert.rejects(sendPostmark(token, { address: 'h@example.com', name: '' }, { to: 'a@example.com', subject: 'S', text: 'T' },
     (async () => new Response('{"ErrorCode":10,"Message":"Bad or missing Server API token."}', { status: 401 })) as any), /Postmark: Bad or missing/);
 });
+
+test('mail: templates render escaped HTML + text in the workspace colour, German and English, multipart over SMTP', async () => {
+  const { compose } = await import('../dist/email/email.service.js');
+  const { textOn } = await import('../dist/email/layout.js');
+  const brand = { name: 'Pixel & Process', logo: '', accent: '#24476B', address: 'Hamburg' };
+  const m = compose('share', 'en', brand, { shoot: '<script>x</script> Alster', link: 'https://h.example/s/abc' });
+  assert.equal(m.subject, 'Share link for <script>x</script> Alster');
+  assert.ok(m.html.includes('&lt;script&gt;x&lt;/script&gt; Alster') && !m.html.includes('<script>x'), 'user content escaped');
+  assert.ok(m.html.includes('bgcolor="#24476B"') && m.html.includes('href="https://h.example/s/abc"'));
+  assert.ok(m.html.includes('Pixel &amp; Process') && m.html.includes('>PP<'), 'name and initials');
+  assert.match(m.text, /Open share page: https:\/\/h\.example\/s\/abc/);
+  assert.ok(!/[—–]/.test(m.html + m.text), 'no long dashes');
+  const de = compose('deleted', 'de', brand, { label: 'A001C014', who: 'Mia', url: 'https://h.example/admin#trash' });
+  assert.equal(de.subject, 'In den Papierkorb verschoben: A001C014');
+  assert.ok(de.html.includes('lang="de"') && de.html.includes('Papierkorb öffnen'));
+  const noUrl = compose('invite', 'en', brand, { name: 'Pixel & Process', to: 'a@example.com', url: '' });
+  assert.ok(!noUrl.html.includes('href='), 'no button without a link');
+  assert.equal(textOn('#F5E6A8'), '#1C1C1B');
+  assert.equal(textOn('#24476B'), '#FFFFFF');
+  const msg = buildMessage({ address: 'h@example.com', name: 'H' }, { to: 'a@example.com', ...m });
+  assert.match(msg, /Content-Type: multipart\/alternative; boundary="hangar-/);
+  assert.ok(msg.includes('Content-Type: text/plain; charset=utf-8') && msg.includes('Content-Type: text/html; charset=utf-8'));
+  let body: any;
+  await sendPostmark(randomUUID(), { address: 'h@example.com', name: '' }, { to: 'a@example.com', ...m },
+    (async (_u: string, init: any) => { body = JSON.parse(init.body); return new Response('{"ErrorCode":0}'); }) as any);
+  assert.equal(body.HtmlBody, m.html);
+});
+
+test('settings: options carry readable labels', () => {
+  const p = def('email.provider') as any, n = def('email.notifications') as any;
+  for (const o of p.options) assert.ok(p.labels[o], o);
+  for (const o of n.options) assert.ok(n.labels[o] && !n.labels[o].includes('.'), o);
+  const out = describe(new Map(), new Map()).flatMap((g: any) => g.settings);
+  assert.equal(out.find((s: any) => s.key === 'workspace.emailLanguage').labels.de, 'German');
+});

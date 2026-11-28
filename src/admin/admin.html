@@ -139,8 +139,8 @@ const allSettings = () => settingsData.groups.flatMap((g) => g.settings);
 function field(s) {
   const n = `name="${esc(s.key)}" ${s.locked ? 'disabled' : ''}`, v = s.value;
   const input = s.type === 'boolean' ? `<select ${n}><option value="true" ${v ? 'selected' : ''}>On</option><option value="false" ${v ? '' : 'selected'}>Off</option></select>`
-    : s.type === 'enum' ? `<select ${n}>${s.options.map((o) => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`
-    : s.type === 'list' ? s.options.map((o) => `<label class="check"><input type="checkbox" ${n} value="${esc(o)}" ${v.includes(o) ? 'checked' : ''}>${esc(o)}</label>`).join('')
+    : s.type === 'enum' ? `<select ${n}>${s.options.map((o) => `<option value="${esc(o)}" ${o === v ? 'selected' : ''}>${esc(s.labels?.[o] ?? o)}</option>`).join('')}</select>`
+    : s.type === 'list' ? s.options.map((o) => `<label class="check"><input type="checkbox" ${n} value="${esc(o)}" ${v.includes(o) ? 'checked' : ''}>${esc(s.labels?.[o] ?? o)}</label>`).join('')
     : s.secret ? `<input type="password" ${n} autocomplete="new-password" placeholder="${v.set ? 'Saved. Leave empty to keep it' : 'Not set'}">${v.set && !s.locked ? `<label class="check"><input type="checkbox" data-clear="${esc(s.key)}">Remove the saved value</label>` : ''}`
     : s.multiline ? `<textarea ${n}>${esc(v)}</textarea>`
     : s.key === 'workspace.accentColor' ? `<input type="color" ${n} value="${esc(v)}">`
@@ -252,7 +252,7 @@ const pages = {
     return `<div class="bar"><h1>People</h1><button class="btn primary" id="newUser">New person</button></div><div class="wrap"><table>
       <tr><th>Name</th><th>Email</th><th>Role</th><th>Teams</th><th>Status</th><th></th></tr>
       ${data.users.map((u) => `<tr><td><span style="display:flex;align-items:center;gap:10px;font-weight:600"><span class="ini" style="width:28px;height:28px;font-size:11px;font-weight:600">${initials(u.name || u.email)}</span>${esc(u.name)}</span></td><td style="color:var(--body)">${esc(u.email)}</td><td>${cap(u.role)}</td>
-        <td style="font-size:13px;color:var(--body)">${(u.teams || []).map((t) => `${esc(t.name)} (${esc(t.role)})`).join(', ')}</td>
+        <td style="font-size:13px;color:var(--body)">${(u.teams || []).map((t) => `${esc(t.name)} (${cap(t.role).toLowerCase()})`).join(', ')}</td>
         <td style="font-size:13px">${u.active ? (u.mustChangePassword ? '<span class="dim">Must change password</span>' : 'Active') : '<span class="dim">Deactivated</span>'}</td>
         <td class="act"><button class="btn" data-user="${esc(u.id)}">Edit</button> ${u.id !== me.user.id ? `<button class="btn danger" data-deluser="${esc(u.id)}">Delete</button>` : ''}</td></tr>`).join('')}
     </table></div>`;
@@ -335,7 +335,7 @@ document.addEventListener('click', (e) => {
   if (d.page) { if (!me.user.mustChangePassword) { page = d.page; render(); } return; }
   if (d.sgroup) { sgroup = d.sgroup; return render(); }
   if (b.id === 'testMail') { const m = $('#testMsg'); m.textContent = 'Sending';
-    return api('/api/admin/settings/email/test', { method: 'POST' }).then((r) => { m.textContent = `Sent to ${r.to} via ${r.provider}.`; }, (err) => { m.textContent = err.message; }); }
+    return api('/api/admin/settings/email/test', { method: 'POST' }).then((r) => { m.textContent = `Sent to ${r.to} with ${({ postmark: 'Postmark', smtp: 'your SMTP server' })[r.provider] || r.provider}.`; }, (err) => { m.textContent = err.message; }); }
   if (b.id === 'wizRecheck') return render();
   if (b.id === 'wizLater') { sessionStorage.setItem('hangar.setupLater', '1'); return render(); }
   if (b.id === 'wizResume') { sessionStorage.removeItem('hangar.setupLater'); return render(); }
