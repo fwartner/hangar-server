@@ -97,6 +97,20 @@ Asset = {
 | GET | `/api/assets/:id/original` | – | original file, supports `Range`, `Content-Disposition` with file name |
 | GET | `/api/status` | – | `{ queue: { waiting, running, done, failed }, storage: { library, cache, free }, recent: Job[] }` |
 
+## Deleting footage and the Trash
+
+| Method | Path | Who | Returns |
+|---|---|---|---|
+| DELETE | `/api/assets/:id` | admin; manager of the shoot's team; the uploader while the shoot is in the Inbox | 204 |
+| DELETE | `/api/shoots/:id` | same | 204 |
+| GET | `/api/trash` | admin: everything; others: what they deleted | `[{ id, kind: "clips"\|"shoot", label, shootId, shootName, clipCount, size, deletedBy, deletedAt, purgeAt }]` |
+| POST | `/api/trash/:id/restore` | admin or whoever deleted it | `{ shootId }` |
+| DELETE | `/api/trash/:id` | admin (removes the files for good) | 204 |
+
+Deleting moves files to `.trash/` and removes the rows; every app drops them through sync tombstones at once.
+After `HANGAR_TRASH_DAYS` (30) days the Trash entry and its files are removed for good. A deleted shoot's
+share links come back when it is restored.
+
 ## Uploads (resumable)
 
 1. `POST /api/uploads` `{ name, size, modifiedAt? }` → `{ id, offset }` (`modifiedAt`: the file's modification date, used as capture date when the file has none inside)

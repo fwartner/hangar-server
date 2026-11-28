@@ -52,6 +52,9 @@ CREATE TABLE IF NOT EXISTS projects (
   team_id TEXT NOT NULL REFERENCES teams(id), status TEXT NOT NULL DEFAULT 'planning', starts_on TEXT, due_on TEXT,
   description TEXT NOT NULL DEFAULT '', color TEXT, tags TEXT NOT NULL DEFAULT '[]', created TEXT NOT NULL, seq INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS projects_team ON projects(team_id);
+CREATE TABLE IF NOT EXISTS trash (
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL, label TEXT NOT NULL, data TEXT NOT NULL, size INTEGER NOT NULL,
+  deleted_by TEXT, deleted_at TEXT NOT NULL);
 `;
 
 /** Columns added after v0.1: added in place so existing databases keep working. */

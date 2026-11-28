@@ -65,6 +65,7 @@ const isAdmin = () => me?.user.role === 'admin';
 const myRole = (teamId) => me?.teams.find((t) => t.id === teamId)?.role;
 const canManage = (teamId) => isAdmin() || myRole(teamId) === 'manager';
 const managedTeams = () => data.teams.filter((t) => canManage(t.id));
+const canDelete = (s) => isAdmin() || (!s.projectId ? s.createdBy === me.user.id : canManage(data.projects.find((p) => p.id === s.projectId)?.teamId));
 const name = (list, id, empty = '—') => esc(data[list].find((x) => x.id === id)?.name ?? empty);
 const options = (list, sel, empty) => (empty !== undefined ? `<option value="">${esc(empty)}</option>` : '') + list.map((x) => `<option value="${esc(x.id)}" ${x.id === sel ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
 
@@ -92,7 +93,7 @@ const pages = {
         <td>${s.cameras.map((c) => `<span class="chip">${esc(c.roll)} ${esc(c.make)} ${esc(c.model)}</span>`).join('')}</td>
         <td class="mono">${s.assetCount}</td><td class="mono">${bytes(s.size)}</td>
         <td><select data-shoot="${esc(s.id)}">${options(data.projects, s.projectId, 'Inbox')}</select></td>
-        <td><button class="btn" data-rename="${esc(s.id)}">Edit</button></td></tr>`).join('') || '<tr><td colspan="7" class="dim">No footage yet. Copy files into the ingest folder or upload from the apps.</td></tr>'}
+        <td><button class="btn" data-rename="${esc(s.id)}">Edit</button>${canDelete(s) ? ` <button class="btn danger" data-delshoot="${esc(s.id)}">Delete</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="dim">No footage yet. Copy files into the ingest folder or upload from the apps.</td></tr>'}
     </table></div>`;
   },
   projects() {
@@ -146,6 +147,15 @@ const pages = {
       ${me.devices.map((d) => `<tr><td>${esc(d.name)}${d.current ? ' <span class="chip">this browser</span>' : ''}</td><td class="mono">${esc(d.lastSeen.slice(0, 16).replace('T', ' '))}</td>
         <td>${d.current ? '' : `<button class="btn danger" data-device="${esc(d.id)}">Sign out</button>`}</td></tr>`).join('')}</table>`;
   },
+  async trash() {
+    const items = await api('/api/trash');
+    return `<div class="bar"><h1>Trash</h1><span class="dim">Deleted footage stays here until the date shown, then it is removed for good.</span></div><div class="wrap"><table>
+      <tr><th>Deleted</th><th>What</th><th>Shoot</th><th>Clips</th><th>Size</th><th>Removed on</th><th></th></tr>
+      ${items.map((t) => `<tr><td class="mono">${esc(t.deletedAt.slice(0, 16).replace('T', ' '))}</td><td>${esc(t.label)} <span class="chip">${esc(t.kind)}</span></td>
+        <td>${esc(t.shootName)}</td><td class="mono">${t.clipCount}</td><td class="mono">${bytes(t.size)}</td><td class="mono">${esc(t.purgeAt.slice(0, 10))}</td>
+        <td><button class="btn" data-restore="${esc(t.id)}">Restore</button>${isAdmin() ? ` <button class="btn danger" data-purge="${esc(t.id)}">Delete now</button>` : ''}</td></tr>`).join('')
+        || '<tr><td colspan="7" class="dim">The Trash is empty.</td></tr>'}</table></div>`;
+  },
   async server() {
     const s = await api('/api/status');
     return `<div class="bar"><h1>Server</h1></div><div class="stat">
@@ -173,7 +183,7 @@ async function render() {
   }
   if (!me) { try { await load(); } catch { return; } }
   if (me.user.mustChangePassword) page = 'account';
-  const tabs = ['shoots', 'projects', 'clients', 'teams', ...(isAdmin() ? ['users'] : []), 'account', 'server'];
+  const tabs = ['shoots', 'projects', 'clients', 'teams', ...(isAdmin() ? ['users'] : []), 'trash', 'account', 'server'];
   if (!tabs.includes(page)) page = 'shoots';
   app.innerHTML = `<header><strong>Hangar</strong><nav>${tabs.map((t) => `<button data-page="${t}" ${t === page ? 'aria-current="page"' : ''}>${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</nav>
     <span class="dim">${esc(me.user.name)} · ${esc(me.user.role)}</span><button class="btn" id="signout">Sign out</button></header><main id="main">Loading…</main>`;
@@ -230,6 +240,10 @@ document.addEventListener('click', (e) => {
       { key: 'password', label: u.id ? 'New password (leave empty to keep)' : 'Temporary password (10+ characters)', type: 'password', required: !u.id, full: true }])
       .then((v) => v && act(() => { const json = { name: v.name, email: v.email, role: v.role, ...(v.password ? { password: v.password } : {}), ...(u.id ? { active: v.active === '1' } : {}) };
         return api(u.id ? '/api/users/' + u.id : '/api/users', { method: u.id ? 'PATCH' : 'POST', json }); })); }
+  if (d.delshoot) { const s = data.shoots.find((x) => x.id === d.delshoot);
+    return confirm(`Move "${s.name}" with all ${s.assetCount} clips to the Trash? It disappears from every app and can be restored from the Trash.`) && act(() => api('/api/shoots/' + s.id, { method: 'DELETE' })); }
+  if (d.restore) return act(() => api(`/api/trash/${d.restore}/restore`, { method: 'POST' }));
+  if (d.purge) return confirmDel('these files permanently from the server') && act(() => api('/api/trash/' + d.purge, { method: 'DELETE' }));
   if (d.deluser) return confirmDel('this user') && act(() => api('/api/users/' + d.deluser, { method: 'DELETE' }));
   if (d.device) return act(() => api('/api/devices/' + d.device, { method: 'DELETE' }));
 });

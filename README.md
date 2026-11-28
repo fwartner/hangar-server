@@ -43,6 +43,9 @@ Then open `http://<server>:8080/admin` to manage **users, teams, clients and pro
   until someone assigns its shoot to a project.
 - **Teams** hold people as manager (runs projects, clients and members), editor (rates, tags, assigns, shares) or
   viewer (watches only). **Admins** see and manage everything; members only see their teams' work.
+- **Deleting footage** (a clip or a whole shoot) is for admins, team managers, and uploaders while their shoot is
+  still in the Inbox. Deleted footage goes to the **Trash**, disappears from every app, and can be restored for
+  `HANGAR_TRASH_DAYS` (30) days before it is removed for good.
 
 | Folder | What goes there |
 |---|---|
