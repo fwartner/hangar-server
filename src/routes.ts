@@ -1,5 +1,5 @@
 import { createWriteStream, statfsSync, readdirSync, statSync, readFileSync } from 'node:fs';
-import { mkdir, stat, rename } from 'node:fs/promises';
+import { mkdir, stat, rename, utimes } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { randomBytes } from 'node:crypto';
@@ -44,6 +44,7 @@ export function routes(db: Db, cfg: Config) {
     const user = auth(req), s = shootRow(db, req.params.id);
     requireEditShoot(db, user, s);
     const b = await body(req), name = str(b.name, 80)?.trim(), tags = tagList(b.tags);
+    let leftProject: string | null = null;
     if (name) db.prepare('UPDATE shoots SET name = ? WHERE id = ?').run(name, s.id); // folder stays: files never move after import
     if (tags) db.prepare('UPDATE shoots SET tags = ? WHERE id = ?').run(JSON.stringify(tags), s.id);
     if (typeof b.notes === 'string') db.prepare('UPDATE shoots SET notes = ? WHERE id = ?').run(b.notes.slice(0, 8000), s.id);
@@ -55,8 +56,9 @@ export function routes(db: Db, cfg: Config) {
       }
       db.prepare('UPDATE shoots SET project_id = ? WHERE id = ?').run(b.projectId || null, s.id);
       accessChanged(db);
+      leftProject = s.project_id;
     }
-    touchShoot(db, s.id);
+    touchShoot(db, s.id, leftProject);
     return getShoot(db, s.id);
   });
   r.patch('/api/assets/:id', async (req) => {
@@ -95,7 +97,7 @@ export function routes(db: Db, cfg: Config) {
     const counts = Object.fromEntries((db.prepare('SELECT status, COUNT(*) AS n FROM jobs GROUP BY status').all() as any[]).map((x) => [x.status, x.n]));
     const lib = db.prepare('SELECT COALESCE(SUM(size), 0) AS n FROM assets').get() as any;
     let free = 0;
-    try { const s = statfsSync(cfg.library); free = s.bavail * s.bsize; } catch {}
+    try { const s = statfsSync(cfg.freePath); free = s.bavail * s.bsize; } catch {}
     return {
       queue: { waiting: counts.waiting ?? 0, running: counts.running ?? 0, done: counts.done ?? 0, failed: counts.failed ?? 0 },
       storage: { library: lib.n, cache: cacheSize(), free },
@@ -128,7 +130,8 @@ export function routes(db: Db, cfg: Config) {
     if (!name || name.startsWith('.') || !Number.isSafeInteger(b.size) || b.size <= 0) throw new HttpError(400, 'name and size required');
     const id = newId();
     await mkdir(cfg.uploads, { recursive: true });
-    db.prepare('INSERT INTO uploads(id, name, size, user_id, created) VALUES(?,?,?,?,?)').run(id, name, b.size, user.id, now());
+    const modified = typeof b.modifiedAt === 'string' && !isNaN(Date.parse(b.modifiedAt)) ? new Date(b.modifiedAt).toISOString() : null;
+    db.prepare('INSERT INTO uploads(id, name, size, user_id, modified_at, created) VALUES(?,?,?,?,?,?)').run(id, name, b.size, user.id, modified, now());
     return { id, offset: 0 };
   });
   r.head('/api/uploads/:id', async (req, res) => {
@@ -152,6 +155,8 @@ export function routes(db: Db, cfg: Config) {
       const dir = join(cfg.staging, u.id);
       await mkdir(dir, { recursive: true });
       await rename(partPath(u.id), join(dir, u.name));
+      // Files without a capture date inside fall back to their modification date: keep the one from the client.
+      if (u.modified_at) await utimes(join(dir, u.name), new Date(u.modified_at), new Date(u.modified_at)).catch(() => {});
       db.prepare('DELETE FROM uploads WHERE id = ?').run(u.id);
       enqueue(db, join(dir, u.name), u.user_id); // new shoots from this upload start in the uploader's Inbox
     }

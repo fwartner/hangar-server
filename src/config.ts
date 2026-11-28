@@ -8,6 +8,8 @@ export const config = {
   /** Public base URL for share links, e.g. https://hangar.tailnet.ts.net */
   publicUrl: (env.HANGAR_PUBLIC_URL ?? '').replace(/\/$/, ''),
   library: env.HANGAR_LIBRARY ?? '/library',
+  /** Folder whose disk the "free" number reports. Set to /cache when the library is object storage (S3 mounts report a fake size). */
+  freePath: env.HANGAR_FREE_PATH ?? env.HANGAR_LIBRARY ?? '/library',
   cache: env.HANGAR_CACHE ?? '/cache',
   ingest: env.HANGAR_INGEST ?? '/ingest',
   data,
