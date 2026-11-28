@@ -629,3 +629,15 @@ document.addEventListener('click', async (e) => {
 });
 
 render();
+
+/* Account: personal notification settings. */
+document.addEventListener('submit', async (e) => {
+  if (e.target.id !== 'notifyForm') return;
+  e.preventDefault();
+  const f = new FormData(e.target), msg = $('#notifyMsg');
+  try {
+    await api('/api/me/notifications', { method: 'PATCH', json: { email: [...f.getAll('email'), ...[...e.target.querySelectorAll('input[name=email]:disabled:checked')].map((x) => x.value)], digest: f.getAll('digest'), digestAt: f.get('digestAt') || '08:00',
+      quietFrom: f.get('quietFrom') || null, quietTo: f.get('quietTo') || null } });
+    msg.textContent = 'Saved.';
+  } catch (err) { msg.textContent = err.message; }
+});

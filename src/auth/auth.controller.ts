@@ -7,6 +7,7 @@ import { CurrentUser, Public } from './auth.guard';
 import { AuthService, userJson } from './auth.service';
 import { checkPassword, hashPassword } from './passwords';
 import { LoginDto, UpdateMeDto } from './dto';
+import { DIGEST_GROUPS, mergePrefs, PERSONAL_KINDS, prefsOf } from '../email/prefs';
 
 @Controller('api')
 export class AuthController {
@@ -43,6 +44,28 @@ export class AuthController {
       return u;
     });
     return userJson(updated);
+  }
+
+  /** Your own notification settings; kinds the admin turned off for everyone are marked as such. */
+  @Get('me/notifications')
+  async notifications(@CurrentUser() user: User) {
+    const u = await this.db.user.findUnique({ where: { id: user.id }, select: { prefs: true } });
+    return this.prefsJson(prefsOf(u?.prefs));
+  }
+
+  @Patch('me/notifications')
+  async setNotifications(@CurrentUser() user: User, @Body() b: Record<string, unknown>) {
+    const u = await this.db.user.findUnique({ where: { id: user.id }, select: { prefs: true } });
+    const p = mergePrefs(u?.prefs, b ?? {});
+    await this.db.user.update({ where: { id: user.id }, data: { prefs: p } });
+    return this.prefsJson(p);
+  }
+
+  private prefsJson(p: ReturnType<typeof prefsOf>) {
+    const on = this.settings.get('email.notifications') as string[];
+    return { kinds: Object.entries(PERSONAL_KINDS).map(([id, label]) => ({ id, label, allowed: id === 'delivery.decision' || on.includes(id) })),
+      groups: Object.entries(DIGEST_GROUPS).map(([id, g]) => ({ id, label: g.label })),
+      email: p.email, digest: p.digest, digestAt: p.digestAt, quietFrom: p.quietFrom, quietTo: p.quietTo };
   }
 
   @Delete('devices/:id') @HttpCode(204)

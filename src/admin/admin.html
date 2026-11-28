@@ -276,7 +276,8 @@ const pages = {
         <td class="act"><button class="btn" data-user="${esc(u.id)}">Edit</button> ${u.id !== me.user.id ? `<button class="btn danger" data-deluser="${esc(u.id)}">Delete</button>` : ''}</td></tr>`).join('')}
     </table></div>`;
   },
-  account() {
+  async account() {
+    const np = me.user.mustChangePassword ? null : await api('/api/me/notifications').catch(() => null);
     return `<div class="bar"><h1>Your account</h1></div>${me.user.mustChangePassword ? '<p class="note">You signed in with a generated password. Set your own email and password to continue.</p>' : ''}
       <form id="accountForm" class="grid" style="max-width:640px" autocomplete="off">
         <label>Name<input name="name" value="${esc(me.user.name)}"></label><label>Email<input name="email" type="email" value="${esc(me.user.email)}"></label>
@@ -285,7 +286,15 @@ const pages = {
         <div class="full" style="display:flex;align-items:center;gap:12px"><button class="btn primary" style="height:40px;padding:0 20px">Save</button> <span id="accountMsg" class="dim" style="font-size:13px"></span></div></form>
       <h2 style="margin:40px 0 4px">Signed-in devices</h2><div class="rows" style="max-width:640px">
       ${me.devices.map((d) => `<div><span class="grow"><span style="font-weight:500">${esc(d.name)}</span><span class="sub">${d.current ? 'This browser' : 'Last seen ' + when(d.lastSeen)}</span></span>
-        ${d.current ? '' : `<button class="btn" data-device="${esc(d.id)}">Sign out</button>`}</div>`).join('')}</div>`;
+        ${d.current ? '' : `<button class="btn" data-device="${esc(d.id)}">Sign out</button>`}</div>`).join('')}</div>
+      ${np ? `<h2 style="margin:40px 0 4px">Notifications</h2><p class="lede" style="margin:4px 0 16px">Choose what reaches you by email. Quiet hours hold emails back; the daily digest sums up what happened.</p>
+      <form id="notifyForm" style="max-width:640px;display:flex;flex-direction:column;gap:20px"><div class="rows" style="margin:0">
+        ${np.kinds.map((k) => `<div><span class="grow"><span>${esc(k.label)}</span>${k.allowed ? '' : '<span class="sub">Off for everyone in Settings &gt; Email</span>'}</span>
+          <label class="check"><input type="checkbox" name="email" value="${esc(k.id)}" ${np.email.includes(k.id) ? 'checked' : ''} ${k.allowed ? '' : 'disabled'}> Email</label></div>`).join('')}</div>
+        <div><h3 style="margin:0 0 8px">Daily digest</h3><div style="display:flex;flex-wrap:wrap;gap:8px 20px">${np.groups.map((g) => `<label class="check"><input type="checkbox" name="digest" value="${esc(g.id)}" ${np.digest.includes(g.id) ? 'checked' : ''}> ${esc(g.label)}</label>`).join('')}</div></div>
+        <div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr))"><label>Digest at<input type="time" name="digestAt" value="${esc(np.digestAt)}"></label>
+          <label>Quiet from<input type="time" name="quietFrom" value="${esc(np.quietFrom || '')}"></label><label>Until<input type="time" name="quietTo" value="${esc(np.quietTo || '')}"></label></div>
+        <div style="display:flex;align-items:center;gap:12px"><button class="btn primary">Save notifications</button><span id="notifyMsg" class="dim" style="font-size:13px"></span></div></form>` : ''}`;
   },
   async trash() {
     const items = await api('/api/trash');
