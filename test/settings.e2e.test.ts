@@ -138,6 +138,10 @@ test('settings: GET grouped with sources, env locks, PATCH validation, secrets, 
   assert.equal(testMail.from, 'hangar@example.com');
   assert.match(testMail.data, /^From: Northlight Films <hangar@example.com>/m);
   assert.match(decoded(testMail), /This is a test from Northlight Films/);
+  const log = await json('/api/admin/email-log');
+  assert.equal(log[0].to, 'admin@example.com');
+  assert.equal(log[0].template, 'test');
+  assert.equal(log[0].status, 'sent');
 
   // Password policy from settings; new users get an invitation email.
   await json('/api/admin/settings', { method: 'PATCH', json: { 'security.passwordMinLength': 40 } });
@@ -154,6 +158,8 @@ test('settings: GET grouped with sources, env locks, PATCH validation, secrets, 
   assert.equal((await api('/api/admin/settings')).status, 403);
   assert.equal((await api('/api/admin/settings', { method: 'PATCH', json: { 'workspace.name': 'x' } })).status, 403);
   assert.equal((await api('/api/setup')).status, 403);
+  assert.equal((await api('/api/admin/email-log')).status, 403);
+  assert.equal((await api('/api/admin/jobs', { method: 'DELETE' })).status, 403);
   assert.equal((await json('/api/workspace')).name, 'Northlight Films');
   token = admin;
 

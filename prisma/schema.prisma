@@ -68,6 +68,8 @@ model Token {
   userId    String   @map("user_id")
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   device    String
+  /// device = an app or browser sign-in; mcp = a token made for an AI assistant.
+  kind      String   @default("device")
   lastSeen  DateTime @map("last_seen")
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -231,6 +233,21 @@ model Job {
 
   @@index([status])
   @@map("jobs")
+}
+
+/// Sent and failed emails, newest first on Settings > Email.
+model EmailLog {
+  id        Int      @id @default(autoincrement())
+  to        String
+  subject   String
+  template  String
+  status    String
+  error     String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([createdAt])
+  @@map("email_log")
 }
 
 model Upload {

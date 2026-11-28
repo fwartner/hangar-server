@@ -6,6 +6,7 @@ import { mkdtempSync, writeFileSync, readFileSync, existsSync, copyFileSync } fr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import pg from 'pg';
 import { freshDatabase } from './pg.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'hangar-e2e-'));
@@ -611,4 +612,18 @@ test('schedule: shoot days with call sheets, validation, crew and gear conflicts
   assert.equal((await api('/api/schedule/' + day1.id)).status, 404);
   token = admin;
   assert.equal((await api('/api/schedule/' + day2.id, { method: 'DELETE' })).status, 204);
+});
+
+test('import queue: retry failed jobs, clear finished ones', async () => {
+  token = admin;
+  assert.equal((await api('/api/admin/jobs/999999/retry', { method: 'POST' })).status, 404);
+  const c = new pg.Client({ connectionString: db.url }); await c.connect();
+  await c.query(`INSERT INTO jobs (path, status, error, updated_at) VALUES ('/nowhere/MISSING.MP4', 'failed', 'gone', now())`);
+  await c.end();
+  assert.deepEqual(await (await api('/api/admin/jobs/retry', { method: 'POST' })).json(), { retried: 1 });
+  const s = await waitForQueue(1);
+  assert.equal(s.recent.find((j: any) => j.path === '/nowhere/MISSING.MP4').status, 'failed', 'ran again and failed again');
+  const { cleared } = await (await api('/api/admin/jobs', { method: 'DELETE' })).json();
+  assert.ok(cleared >= 2);
+  assert.equal((await (await api('/api/status')).json()).recent.length, 0);
 });

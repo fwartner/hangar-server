@@ -1,4 +1,4 @@
-import { All, Controller, Module, Req, Res } from '@nestjs/common';
+import { All, Controller, Get, Module, Req, Res } from '@nestjs/common';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import type { Request, Response } from 'express';
@@ -134,5 +134,19 @@ export class McpController {
   }
 }
 
-@Module({ controllers: [McpController] })
+/** What the Server page shows: whether MCP is on, the address to paste into a client and the tools. */
+@Controller('api/mcp')
+export class McpInfoController {
+  constructor(private readonly settings: SettingsService) {}
+  private static tools = Object.entries((buildServer(async () => null as any, '') as any)._registeredTools as Record<string, { title?: string; description?: string }>)
+    .map(([name, t]) => ({ name, title: t.title ?? name, description: t.description ?? '' }));
+
+  @Get()
+  info() {
+    const base = this.settings.get('workspace.publicUrl');
+    return { enabled: !!this.settings.get('integrations.mcpEnabled'), url: base ? `${base}/mcp` : '', tools: McpInfoController.tools };
+  }
+}
+
+@Module({ controllers: [McpController, McpInfoController] })
 export class McpModule {}

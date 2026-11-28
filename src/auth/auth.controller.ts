@@ -6,7 +6,7 @@ import type { User } from '../permissions/permissions.service';
 import { fail, trimmed } from '../common/util';
 import { CurrentUser, Public } from './auth.guard';
 import { AuthService, userJson } from './auth.service';
-import { checkPassword, hashPassword } from './passwords';
+import { checkPassword, hashPassword, sha } from './passwords';
 import { hashBackup, newBackupCodes, newSecret, otpauth, verify } from './totp';
 import { HttpException } from '@nestjs/common';
 import { LoginDto, UpdateMeDto } from './dto';
@@ -40,7 +40,7 @@ export class AuthController {
   async me(@CurrentUser() user: User) {
     const [teams, devices] = await Promise.all([
       this.db.teamMember.findMany({ where: { userId: user.id }, include: { team: true }, orderBy: { team: { name: 'asc' } } }),
-      this.db.token.findMany({ where: { userId: user.id }, orderBy: { lastSeen: 'desc' } }),
+      this.db.token.findMany({ where: { userId: user.id, kind: 'device' }, orderBy: { lastSeen: 'desc' } }),
     ]);
     return { user, teams: teams.map((m) => ({ id: m.team.id, name: m.team.name, role: m.role })),
       devices: devices.map((d) => ({ id: d.id, name: d.device, lastSeen: d.lastSeen.toISOString(), current: d.id === user.tokenId })) };
@@ -114,6 +114,22 @@ export class AuthController {
     return { kinds: Object.entries(PERSONAL_KINDS).map(([id, label]) => ({ id, label, allowed: id === 'delivery.decision' || on.includes(id) })),
       groups: Object.entries(DIGEST_GROUPS).map(([id, g]) => ({ id, label: g.label })),
       email: p.email, digest: p.digest, digestAt: p.digestAt, quietFrom: p.quietFrom, quietTo: p.quietTo };
+  }
+
+  /** Tokens for AI assistants: listed apart from devices, shown once when made, revoked with DELETE /api/devices/:id. */
+  @Get('me/tokens')
+  async tokens(@CurrentUser() user: User) {
+    const ts = await this.db.token.findMany({ where: { userId: user.id, kind: 'mcp' }, orderBy: { createdAt: 'desc' } });
+    return ts.map((t) => ({ id: t.id, name: t.device, createdAt: t.createdAt.toISOString(), lastUsedAt: +t.lastSeen === +t.createdAt ? null : t.lastSeen.toISOString() }));
+  }
+
+  @Post('me/tokens') @HttpCode(200)
+  async newToken(@CurrentUser() user: User, @Body() b: { name?: unknown }) {
+    const name = String(b?.name ?? '').trim();
+    if (!name) throw fail(400, 'Give the token a name, for example the app that uses it');
+    const token = await this.auth.issueToken(user.id, name, 'mcp');
+    const t = await this.db.token.findUniqueOrThrow({ where: { hash: sha(token) } });
+    return { id: t.id, name: t.device, token };
   }
 
   @Delete('devices/:id') @HttpCode(204)

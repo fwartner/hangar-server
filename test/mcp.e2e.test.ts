@@ -46,6 +46,20 @@ test('mcp: needs sign-in, is off by default, lists tools and runs them with the 
   assert.equal((await call('/mcp', { method: 'POST', json: {} })).status, 404, 'off until enabled');
   assert.equal((await call('/api/admin/settings', { method: 'PATCH', json: { 'integrations.mcpEnabled': true } })).status, 200);
 
+  const info = await (await call('/api/mcp')).json();
+  assert.equal(info.enabled, true);
+  assert.equal(info.tools.length, 10);
+
+  // A token made for an assistant: shown once, listed apart from devices, works for /mcp, revocable.
+  const login = token;
+  assert.equal((await call('/api/me/tokens', { method: 'POST', json: { name: ' ' } })).status, 400);
+  const made = await (await call('/api/me/tokens', { method: 'POST', json: { name: 'Claude Desktop' } })).json();
+  assert.equal(made.name, 'Claude Desktop');
+  const listed = await (await call('/api/me/tokens')).json();
+  assert.deepEqual(listed.map((t: any) => [t.id, t.name, t.lastUsedAt]), [[made.id, 'Claude Desktop', null]]);
+  assert.ok(!JSON.stringify(listed).includes(made.token), 'the token is never listed');
+  assert.ok(!(await (await call('/api/me')).json()).devices.some((d: any) => d.id === made.id), 'not a device');
+  token = made.token;
   const c = await client();
   const names = (await c.listTools()).tools.map((t) => t.name).sort();
   assert.deepEqual(names, ['add_comment', 'create_share_link', 'find_shoots', 'get_shoot', 'library_status', 'list_projects', 'list_share_links', 'move_shoot', 'rate_clip', 'search']);
@@ -59,4 +73,9 @@ test('mcp: needs sign-in, is off by default, lists tools and runs them with the 
   assert.equal(bad.isError, true, 'API errors surface as tool errors');
   assert.ok(JSON.parse(textOf(await c.callTool({ name: 'library_status', arguments: {} }))));
   await c.close();
+  token = login;
+  assert.equal((await call('/api/devices/' + made.id, { method: 'DELETE' })).status, 204);
+  token = made.token;
+  assert.equal((await call('/mcp', { method: 'POST', json: {} })).status, 401, 'revoked');
+  token = login;
 });
