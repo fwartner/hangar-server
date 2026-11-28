@@ -247,6 +247,12 @@ test('teams, clients, projects and who sees what', async () => {
 
   // admins: cannot delete themselves or the last admin; deactivating signs a user out
   token = admin;
+  const prefs = await (await api('/api/me/notifications')).json();
+  assert.ok(prefs.kinds.some((k: any) => k.id === 'comment.mention' && k.allowed));
+  assert.equal((await api('/api/me/notifications', { method: 'PATCH', json: { digest: ['bogus'] } })).status, 400);
+  const saved = await (await api('/api/me/notifications', { method: 'PATCH', json: { email: ['task.assigned'], digest: ['clients', 'imports'], quietFrom: '20:00', quietTo: '07:00' } })).json();
+  assert.deepEqual(saved.email, ['task.assigned']);
+  assert.deepEqual(saved.digest, ['clients', 'imports']);
   const meNow = await (await api('/api/me')).json();
   assert.equal((await api(`/api/users/${meNow.user.id}`, { method: 'DELETE' })).status, 409);
   assert.equal((await api(`/api/users/${meNow.user.id}`, { method: 'PATCH', json: { role: 'member' } })).status, 409);

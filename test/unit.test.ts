@@ -136,3 +136,23 @@ test('first start creates an admin; a generated password must be changed', async
     await pg.drop();
   }
 });
+
+test('notification prefs: defaults, validation, quiet hours across midnight, one digest a day', async () => {
+  const { prefsOf, mergePrefs, isQuiet, wantsNow, digestDue } = await import('../dist/email/prefs.js');
+  const d = prefsOf({});
+  assert.ok(d.email.includes('comment.mention'), 'every email is on by default');
+  assert.deepEqual(d.digest, []);
+  assert.throws(() => mergePrefs({}, { email: ['nope'] }), /Unknown/);
+  assert.throws(() => mergePrefs({}, { quietFrom: '25:00' }), /07:30/);
+  const p = mergePrefs({}, { email: ['task.assigned'], digest: ['clients'], digestAt: '08:00', quietFrom: '20:00', quietTo: '07:00' });
+  const at = (h: number, m = 0) => new Date(2026, 10, 28, h, m);
+  assert.equal(isQuiet(p, at(21)), true);
+  assert.equal(isQuiet(p, at(6, 59)), true);
+  assert.equal(isQuiet(p, at(7)), false);
+  assert.equal(wantsNow(p, 'task.assigned', at(12)), true);
+  assert.equal(wantsNow(p, 'comment.mention', at(12)), false, 'turned off');
+  assert.equal(wantsNow(p, 'task.assigned', at(22)), false, 'held during quiet hours');
+  assert.equal(digestDue(p, at(8, 10)), true);
+  assert.equal(digestDue(p, at(9)), false, 'only in its hour');
+  assert.equal(digestDue({ ...p, lastDigestAt: at(8, 0).toISOString() }, at(8, 50)), false, 'once a day');
+});
