@@ -63,3 +63,7 @@ HANGAR_DATA=./tmp/data HANGAR_LIBRARY=./tmp/lib HANGAR_CACHE=./tmp/cache HANGAR_
 
 Place names use the GeoNames `cities15000` dataset ([geonames.org](https://www.geonames.org/)), licensed
 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It is downloaded when the image is built.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
