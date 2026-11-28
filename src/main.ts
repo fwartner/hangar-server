@@ -12,6 +12,7 @@ async function main() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false, logger: ['error', 'warn'] });
   app.disable('x-powered-by');
   app.set('etag', false); // sync responses must never come back as 304
+  app.set('trust proxy', 'loopback, linklocal, uniquelocal'); // real client IPs (audit log) behind a reverse proxy on the same host or network
   app.use(bodies);
   app.enableShutdownHooks();
   await app.listen(config.port);

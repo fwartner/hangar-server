@@ -31,4 +31,5 @@ export class UpdateUserDto {
   @Allow() name?: unknown;
   @Allow() role?: unknown;
   @Allow() active?: unknown;
+  @Allow() accessUntil?: unknown;
 }

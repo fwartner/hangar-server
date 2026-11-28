@@ -26,7 +26,7 @@ export class AuthService implements OnApplicationBootstrap {
   async userFromToken(token: string | undefined): Promise<User | null> {
     if (!token) return null;
     const t = await this.db.token.findUnique({ where: { hash: sha(token) }, include: { user: true } });
-    if (!t || !t.user.active) return null;
+    if (!t || !t.user.active || (t.user.accessUntil && t.user.accessUntil < new Date())) return null;
     const days = this.settings.get('security.sessionDays');
     if (days && Date.now() - +t.lastSeen > days * 864e5) { await this.db.token.delete({ where: { id: t.id } }).catch(() => {}); return null; }
     await this.db.token.update({ where: { id: t.id }, data: { lastSeen: new Date() } });

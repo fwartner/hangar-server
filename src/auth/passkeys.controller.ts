@@ -81,7 +81,7 @@ export class PasskeysController {
   async login(@Body() b: { ticket?: unknown; response?: any; device?: unknown }) {
     const { rpID, origin } = this.rp(), p = take('auth:' + String(b?.ticket ?? ''));
     const key = p && b?.response?.id ? await this.db.passkey.findUnique({ where: { id: String(b.response.id) }, include: { user: true } }) : null;
-    if (!p || !key || !key.user.active) throw fail(401, "That passkey isn't known here. Sign in with your password");
+    if (!p || !key || !key.user.active || (key.user.accessUntil && key.user.accessUntil < new Date())) throw fail(401, "That passkey isn't known here. Sign in with your password");
     const v = await verifyAuthenticationResponse({ response: b.response, expectedChallenge: p.challenge, expectedOrigin: origin, expectedRPID: rpID,
       credential: { id: key.id, publicKey: new Uint8Array(key.publicKey), counter: key.counter, transports: key.transports as AuthenticatorTransport[] } })
       .catch(() => ({ verified: false, authenticationInfo: undefined }));
