@@ -314,6 +314,17 @@ model Delivery {
   status      String            @default("draft")
   createdById String?           @map("created_by")
   sentAt      DateTime?         @map("sent_at")
+  /// Originals stay locked until the client approves the newest version.
+  downloadAfterApproval Boolean @default(false) @map("download_after_approval")
+  /// Show the client's name and the date over the player until approval.
+  watermark   Boolean           @default(false)
+  /// Email the recipients again when nobody opened the link after this many days; null = never.
+  remindDays  Int?              @map("remind_days")
+  openedAt    DateTime?         @map("opened_at")
+  remindedAt  DateTime?         @map("reminded_at")
+  /// One-time email code instead of the password (hash, valid until codeUntil).
+  codeHash    String?           @map("code_hash")
+  codeUntil   DateTime?         @map("code_until")
   createdAt   DateTime          @default(now()) @map("created_at")
   updatedAt   DateTime          @updatedAt @map("updated_at")
   versions    DeliveryVersion[]

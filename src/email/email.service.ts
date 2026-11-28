@@ -8,13 +8,15 @@ import { type Brand, type Content, renderHtml, renderText } from './layout';
 import { type Mail, sendPostmark, sendSmtp } from './mailer';
 
 type Tpl = { subject: string; heading: string; paragraphs: string[]; button?: [label: string, urlVar: string]; footnote?: string };
-const T: Record<'en' | 'de', Record<'test' | 'invite' | 'share' | 'deleted' | 'failed' | 'mention' | 'delivery' | 'decision' | 'task' | 'callsheet', Tpl>> = {
+const T: Record<'en' | 'de', Record<'test' | 'invite' | 'share' | 'deleted' | 'failed' | 'mention' | 'delivery' | 'decision' | 'task' | 'callsheet' | 'reminder' | 'code', Tpl>> = {
   en: {
     test: { subject: 'Test email from {name}', heading: 'Email works', paragraphs: ['This is a test from {name}. It was sent with {providerLabel} to {to}.', 'Invitations, share links and alerts will arrive like this.'] },
     invite: { subject: 'You have been invited to {name}', heading: 'Welcome to {name}', paragraphs: ['An account was created for you ({to}).', 'Your admin gives you a temporary password. After the first sign-in you choose your own.'], button: ['Sign in', 'url'] },
     share: { subject: 'Share link for {shoot}', heading: 'Your share link is ready', paragraphs: ['Anyone with this link can watch "{shoot}". Send it to your client or keep it for later.'], button: ['Open share page', 'link'] },
     deleted: { subject: 'Moved to Trash: {label}', heading: 'Footage moved to the Trash', paragraphs: ['{who} moved "{label}" to the Trash.', 'You can restore it until it is removed for good.'], button: ['Open Trash', 'url'], footnote: 'You get this because you are an admin.' },
     failed: { subject: 'Import failed: {file}', heading: 'An import failed', paragraphs: ['Hangar could not import {file}.', '{error}'], button: ['Open server page', 'url'], footnote: 'You get this because you are an admin.' },
+    reminder: { subject: 'Reminder: {title} is waiting for you', heading: '{title} is still waiting for you', paragraphs: ['{message}', 'It only takes a few minutes: watch it, leave notes where something should change, and approve or ask for changes.'], button: ['Watch and review', 'link'], footnote: 'Sent by {name}. You get one reminder.' },
+    code: { subject: 'Your code for {title}: {code}', heading: '{code}', paragraphs: ['Enter this code on the page to open {title}.', 'It works once, for 15 minutes. If you didn\'t ask for it, you can ignore this email.'], footnote: 'Sent by {name}.' },
     delivery: { subject: '{title} is ready for your review', heading: '{title}', paragraphs: ['{message}', 'Watch it, leave notes at the exact moment, and approve or ask for changes on the page.'], button: ['Watch and review', 'link'], footnote: 'Sent by {name}.' },
     decision: { subject: '{who} {verb} {title}', heading: '{who} {verb} version {version}', paragraphs: ['{title}', '{note}'], button: ['Open the delivery', 'url'], footnote: 'You get this because you created this delivery.' },
     callsheet: { subject: 'Call sheet: {title}, {date}', heading: '{title}', paragraphs: ['{date}{call}', '{location}', '{role}', '{notes}'], button: ['Open the call sheet', 'url'], footnote: 'You get this because you are on the crew.' },
@@ -27,6 +29,8 @@ const T: Record<'en' | 'de', Record<'test' | 'invite' | 'share' | 'deleted' | 'f
     share: { subject: 'Freigabe-Link für {shoot}', heading: 'Dein Freigabe-Link ist bereit', paragraphs: ['Mit diesem Link kann jede Person „{shoot}“ ansehen. Schick ihn an deine Kundschaft oder heb ihn auf.'], button: ['Freigabe öffnen', 'link'] },
     deleted: { subject: 'In den Papierkorb verschoben: {label}', heading: 'Material im Papierkorb', paragraphs: ['{who} hat „{label}“ in den Papierkorb verschoben.', 'Du kannst es wiederherstellen, bis es endgültig entfernt wird.'], button: ['Papierkorb öffnen', 'url'], footnote: 'Du bekommst diese E-Mail, weil du Admin bist.' },
     failed: { subject: 'Import fehlgeschlagen: {file}', heading: 'Ein Import ist fehlgeschlagen', paragraphs: ['Hangar konnte {file} nicht importieren.', '{error}'], button: ['Server-Seite öffnen', 'url'], footnote: 'Du bekommst diese E-Mail, weil du Admin bist.' },
+    reminder: { subject: 'Erinnerung: {title} wartet auf dich', heading: '{title} wartet noch auf dich', paragraphs: ['{message}', 'Es dauert nur ein paar Minuten: anschauen, Notizen an der richtigen Stelle hinterlassen und freigeben oder Änderungen wünschen.'], button: ['Ansehen und prüfen', 'link'], footnote: 'Gesendet von {name}. Du bekommst nur eine Erinnerung.' },
+    code: { subject: 'Dein Code für {title}: {code}', heading: '{code}', paragraphs: ['Gib diesen Code auf der Seite ein, um {title} zu öffnen.', 'Er gilt einmal, für 15 Minuten. Wenn du ihn nicht angefordert hast, ignoriere diese E-Mail.'], footnote: 'Gesendet von {name}.' },
     delivery: { subject: '{title} ist bereit zur Abnahme', heading: '{title}', paragraphs: ['{message}', 'Schau es dir an, hinterlasse Notizen an der genauen Stelle und gib frei oder wünsche Änderungen.'], button: ['Ansehen und prüfen', 'link'], footnote: 'Gesendet von {name}.' },
     decision: { subject: '{who} {verb} {title}', heading: '{who} {verb} Version {version}', paragraphs: ['{title}', '{note}'], button: ['Lieferung öffnen', 'url'], footnote: 'Du bekommst diese E-Mail, weil du diese Lieferung angelegt hast.' },
     callsheet: { subject: 'Dispo: {title}, {date}', heading: '{title}', paragraphs: ['{date}{call}', '{location}', '{role}', '{notes}'], button: ['Dispo öffnen', 'url'], footnote: 'Du bekommst diese E-Mail, weil du im Team für diesen Drehtag bist.' },
@@ -49,7 +53,24 @@ export function compose(template: Template, lang: string, brand: Brand, vars: Re
 /** Sends mail with the provider from the settings and turns domain events into notifications. */
 @Injectable()
 export class EmailService {
-  constructor(private readonly settings: SettingsService, private readonly db: DbService) {}
+  private readonly sweep: NodeJS.Timeout;
+  constructor(private readonly settings: SettingsService, private readonly db: DbService) {
+    this.sweep = setInterval(() => this.remind().catch((e) => console.warn('delivery reminders:', e?.message ?? e)), 3600_000);
+    this.sweep.unref();
+  }
+  onModuleDestroy() { clearInterval(this.sweep); }
+
+  /** One reminder per delivery when nobody opened the link within its reminder window. */
+  async remind(now = new Date()) {
+    if (!this.configured()) return 0;
+    const due = (await this.db.delivery.findMany({ where: { sentAt: { not: null }, openedAt: null, remindedAt: null, remindDays: { not: null } } }))
+      .filter((d) => +d.sentAt! + d.remindDays! * 86_400_000 <= +now && (!d.expiresAt || d.expiresAt > now));
+    for (const d of due) {
+      await this.db.delivery.update({ where: { id: d.id }, data: { remindedAt: now } });
+      for (const to of d.recipients as string[]) await this.send(to, 'reminder', { title: d.title, message: d.message, link: `${this.settings.get('workspace.publicUrl')}/d/${d.token}` }).catch((e) => console.warn('reminder not sent:', e?.message ?? e));
+    }
+    return due.length;
+  }
 
   configured() {
     const s = this.settings, p = s.get('email.provider');
