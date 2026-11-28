@@ -196,3 +196,30 @@ Markers come from asset markers and notes; clip names keep the original file nam
 | `create_share_link` / `list_share_links` | Client share links |
 
 Example for Claude Code: `claude mcp add --transport http hangar https://hangar.example.com/mcp --header "Authorization: Bearer <token>"`.
+
+## Search
+
+`GET /api/search?q=&projectId=&cameraModel=&from=&to=&rating=&limit=50` → `{ shoots: [Shoot & { matched }], clips: [Asset & { shootName }] }`.
+Full-text, prefix matching ("alst" finds "Alster"), over shoot name, place, tags and notes, and clip file name, camera, codec,
+tags, notes and comment text. Best match first; only what the user can see. `projectId=inbox` = shoots without a project.
+
+## Comments
+
+Frame-accurate team comments on clips (clients never see them).
+
+| | |
+| --- | --- |
+| `GET /api/assets/:id/comments` | Oldest first: `{ id, assetId, parentId, author: { id, name }, body, timecode, mentions, resolved, createdAt, updatedAt }` |
+| `POST /api/assets/:id/comments` `{ body, timecode?, parentId? }` | Anyone who can see the clip. `@Name`, `@FirstName` or `@email` mentions people who can see it (activity item, and email when the `comment.mention` notification is on). |
+| `PATCH /api/comments/:id` `{ body?, resolved? }` | Body: author only. Resolve: anyone who can edit the shoot. |
+| `DELETE /api/comments/:id` | Author or admin; replies go with it. |
+
+Clips in `/api/sync` carry `comments` (count); comment changes bump the clip's seq.
+
+## Activity
+
+- `GET /api/activity?before=&limit=50&projectId=` → `{ items: [{ id, kind, actor, text, link, createdAt, shootId, assetId, projectId }], next }`.
+  `text` is a plain sentence ("Mia commented on A001C014: …"), `link` a web route. Only items about shoots and projects the user
+  can see; invitations only for admins. Kinds: upload.imported (one line per uploader, shoot and half hour), shoot.moved,
+  share.created, trash.deleted, trash.restored, user.invited, comment.created, comment.resolved, project.created, project.status.
+- `GET /api/activity/unread` → `{ count }` (others' items since the last `POST /api/activity/seen`).

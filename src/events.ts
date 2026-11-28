@@ -12,4 +12,8 @@ export const Events = {
   itemRestored: 'trash.restored', // { trashId, shootId, userId }
   importFailed: 'import.failed', // { jobId, path, error }
   settingsChanged: 'settings.changed', // { keys, userId }
+  commentCreated: 'comment.created', // { commentId, assetId, shootId, userId, mentions }
+  commentResolved: 'comment.resolved', // { commentId, assetId, shootId, userId }
+  projectCreated: 'project.created', // { projectId, userId }
+  projectStatus: 'project.status', // { projectId, from, to, userId }
 } as const;

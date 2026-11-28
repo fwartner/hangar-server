@@ -136,3 +136,14 @@ test('settings: options carry readable labels', () => {
   const out = describe(new Map(), new Map()).flatMap((g: any) => g.settings);
   assert.equal(out.find((s: any) => s.key === 'workspace.emailLanguage').labels.de, 'German');
 });
+
+test('comments and search helpers: mentions by name, first name or email; prefix tsquery', async () => {
+  const { findMentions } = await import('../dist/comments/comments.module.js');
+  const { toTsQuery } = await import('../dist/search/search.module.js');
+  const people = [{ id: 'm', name: 'Mia Becker', email: 'mia@studio.de' }, { id: 'j', name: 'Jonas Schulz', email: 'jonas@studio.de' }, { id: 'x', name: 'Max', email: 'max@studio.de' }];
+  assert.deepEqual(findMentions('@Mia Becker and @jonas@studio.de', people), ['m', 'j']);
+  assert.deepEqual(findMentions('@maxi is not @Max…', people), ['x']);
+  assert.deepEqual(findMentions('no mentions, email mia@studio.de', people), []);
+  assert.deepEqual(toTsQuery('Alster  sun!'), { words: ['alster', 'sun'], ts: 'alster:* & sun:*' });
+  assert.equal(toTsQuery("'); drop table x; --").ts, 'drop:* & table:* & x:*');
+});

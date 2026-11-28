@@ -1,3 +1,5 @@
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { Events } from '../events';
 import { Body, Controller, Delete, Get, HttpCode, Module, Param, Patch, Post } from '@nestjs/common';
 import { Allow } from 'class-validator';
 import { CurrentUser } from '../auth/auth.guard';
@@ -18,7 +20,7 @@ const fields = (b: ProjectDto) => ({ name: trimmed(b.name, 120) || undefined,
 
 @Controller('api/projects')
 export class ProjectsController {
-  constructor(private readonly db: DbService, private readonly perms: PermissionsService) {}
+  constructor(private readonly db: DbService, private readonly perms: PermissionsService, private readonly events: EventEmitter2) {}
 
   private async row(id: string) {
     const p = await this.db.project.findUnique({ where: { id } });
@@ -50,6 +52,7 @@ export class ProjectsController {
     const p = await this.db.tx(async (tx) => tx.project.create({ data: { name: f.name!, clientId: b.clientId ? String(b.clientId) : null,
       teamId: team.id, status: f.status ?? 'planning', startsOn: f.startsOn ?? null, dueOn: f.dueOn ?? null, description: f.description ?? '',
       color: f.color ?? null, tags: f.tags ?? [], seq: await nextSeq(tx) } }));
+    this.events.emit(Events.projectCreated, { projectId: p.id, userId: user.id });
     return this.out(p.id);
   }
 
@@ -66,6 +69,7 @@ export class ProjectsController {
       await tx.project.update({ where: { id: p.id }, data: { ...data, seq: await nextSeq(tx) } });
       if (moves) await accessChanged(tx);
     });
+    if (data.status && data.status !== p.status) this.events.emit(Events.projectStatus, { projectId: p.id, from: p.status, to: data.status, userId: user.id });
     return this.out(p.id);
   }
 
