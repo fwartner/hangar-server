@@ -50,6 +50,8 @@ model User {
   totpPending String?      @map("totp_pending")
   /// sha256 of unused backup codes.
   backupCodes Json         @default("[]") @map("backup_codes")
+  /// Access ends after this day (freelancers, guests); null = no end.
+  accessUntil DateTime?    @map("access_until")
   createdAt  DateTime     @default(now()) @map("created_at")
   updatedAt  DateTime     @updatedAt @map("updated_at")
   tokens     Token[]
@@ -441,4 +443,19 @@ model Passkey {
 
   @@index([userId])
   @@map("passkeys")
+}
+
+/// Who changed what, for admins. Route and target only, never request bodies.
+model AuditEntry {
+  id        String   @id @default(uuid(7))
+  at        DateTime @default(now())
+  actorId   String?  @map("actor_id")
+  actorName String   @map("actor_name")
+  action    String
+  target    String?
+  ip        String?
+
+  @@index([at])
+  @@index([actorId])
+  @@map("audit_log")
 }

@@ -686,3 +686,22 @@ document.addEventListener('click', async (e) => {
     const el = $('#pkErr') || $('#loginErr'); if (el) el.textContent = err.message;
   }
 });
+
+/* Audit log (admins): who changed what. Routes read as sentences where we know them. */
+const AUDIT = [[/^PATCH \/api\/admin\/settings$/, 'changed settings'], [/^POST \/api\/users$/, 'added a person'], [/^PATCH \/api\/users\/:id$/, 'changed a person'], [/^DELETE \/api\/users\/:id$/, 'deleted a person'],
+  [/^(POST|PATCH|DELETE) \/api\/teams/, 'changed a team'], [/^DELETE \/api\/shoots\/:id$/, 'moved a shoot to the Trash'], [/^PATCH \/api\/shoots\/:id$/, 'changed a shoot'],
+  [/^POST \/api\/trash\/:id\/restore$/, 'restored from the Trash'], [/^DELETE \/api\/trash\/:id$/, 'deleted from the Trash for good'], [/^POST \/api\/shares/, 'made a share link'],
+  [/^(POST|PATCH|DELETE) \/api\/deliveries/, 'changed a delivery'], [/^(POST|PATCH|DELETE) \/api\/projects/, 'changed a project'], [/^(POST|PATCH|DELETE) \/api\/clients/, 'changed a client'],
+  [/^(POST|PATCH|DELETE) \/api\/tasks/, 'changed a task'], [/^(POST|PATCH|DELETE) \/api\/schedule/, 'changed a shoot day'], [/^POST \/api\/me\/2fa\/enable$/, 'turned on two-factor sign-in'],
+  [/^POST \/api\/me\/2fa\/disable$/, 'turned off two-factor sign-in'], [/passkeys/, 'changed their passkeys'], [/^PATCH \/api\/me$/, 'changed their account'], [/^DELETE \/api\/devices/, 'signed out a device'],
+  [/^Signed in$/, 'signed in'], [/^Sign-in failed$/, 'failed to sign in']];
+pages.audit = async () => {
+  const who = query.get('who') || '', r = await api('/api/admin/audit' + (who ? '?userId=' + encodeURIComponent(who) : ''));
+  const say = (a) => AUDIT.find(([re]) => re.test(a))?.[1] || a;
+  afterRender = () => { $('#auditWho').onchange = (e) => go('audit' + (e.target.value ? '?who=' + e.target.value : '')); };
+  return `<div class="bar"><h1>Audit log</h1><select id="auditWho" aria-label="Person" style="width:auto;min-width:200px">${options(data.users, who, 'Everyone')}</select></div>
+    <p class="lede">Every change and sign-in, newest first. Request contents are never stored, only what was touched.</p>
+    ${r.items.length ? `<div class="wrap"><table><tr><th>When</th><th>Who</th><th>What</th><th>Item</th><th>From</th></tr>${r.items.map((i) => `<tr><td class="n" style="white-space:nowrap;font-size:13px;color:var(--body)">${when(i.at)}</td>
+      <td style="font-weight:500">${esc(i.actor)}</td><td>${esc(say(i.action))}<div class="sub">${esc(i.action)}</div></td><td class="n" style="font-size:12px;color:var(--dim)">${esc(i.target || '')}</td><td class="n" style="font-size:12px;color:var(--dim)">${esc(i.ip || '')}</td></tr>`).join('')}</table></div>`
+    : '<p class="dim">Nothing recorded yet.</p>'}`;
+};

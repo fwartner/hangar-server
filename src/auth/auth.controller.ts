@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Req } from '@nestjs/common';
+import type { Request } from 'express';
 import { DbService } from '../prisma/db.service';
 import { SettingsService } from '../settings/settings.service';
 import type { User } from '../permissions/permissions.service';
@@ -9,16 +10,21 @@ import { checkPassword, hashPassword } from './passwords';
 import { hashBackup, newBackupCodes, newSecret, otpauth, verify } from './totp';
 import { HttpException } from '@nestjs/common';
 import { LoginDto, UpdateMeDto } from './dto';
+import { AuditService } from '../audit/audit.module';
 import { DIGEST_GROUPS, mergePrefs, PERSONAL_KINDS, prefsOf } from '../email/prefs';
 
 @Controller('api')
 export class AuthController {
-  constructor(private readonly db: DbService, private readonly auth: AuthService, private readonly settings: SettingsService) {}
+  constructor(private readonly db: DbService, private readonly auth: AuthService, private readonly settings: SettingsService, private readonly audit: AuditService) {}
 
   @Public() @Post('login') @HttpCode(200)
-  async login(@Body() b: LoginDto) {
+  async login(@Body() b: LoginDto, @Req() req: Request) {
     const u = await this.db.user.findFirst({ where: { email: String(b.email ?? ''), active: true } });
-    if (!u || !checkPassword(String(b.password ?? ''), u.pass)) throw fail(401, 'Wrong email or password');
+    if (!u || !checkPassword(String(b.password ?? ''), u.pass)) {
+      this.audit.write({ actorId: u?.id, actorName: String(b.email ?? '').slice(0, 120), action: 'Sign-in failed', ip: req.ip });
+      throw fail(401, 'Wrong email or password');
+    }
+    if (u.accessUntil && u.accessUntil < new Date()) throw fail(403, `Your access ended on ${u.accessUntil.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}. Ask your admin to extend it`);
     if (u.totp) {
       const c = String((b as { code?: unknown }).code ?? '').trim();
       if (!c) throw new HttpException({ message: 'Enter the 6-digit code from your authenticator app', errors: { code: 'required' } }, 401);
@@ -26,6 +32,7 @@ export class AuthController {
       if (backups.includes(h)) await this.db.user.update({ where: { id: u.id }, data: { backupCodes: backups.filter((x) => x !== h) } });
       else if (!verify(this.settings.unseal(u.totp), c)) throw new HttpException({ message: 'That code didn\'t work. Try the newest one from your app', errors: { code: 'wrong' } }, 401);
     }
+    this.audit.write({ actorId: u.id, actorName: u.name || u.email, action: 'Signed in', target: String(b.device ?? '').slice(0, 80) || null, ip: req.ip });
     return { token: await this.auth.issueToken(u.id, b.device), user: userJson(u) };
   }
 

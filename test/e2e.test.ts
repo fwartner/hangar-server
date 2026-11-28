@@ -266,6 +266,21 @@ test('teams, clients, projects and who sees what', async () => {
   assert.equal((await api('/api/me/2fa/disable', { method: 'POST', json: { currentPassword: 'nope' } })).status, 403);
   assert.equal((await (await api('/api/me/2fa/disable', { method: 'POST', json: { currentPassword: newPw } })).json()).enabled, false);
   token = admin;
+  // Audit log (admins only) and access end dates: an ended account can't sign in and its tokens stop working.
+  const audit = await (await api('/api/admin/audit')).json();
+  assert.ok(audit.items.some((i: any) => i.action === 'Signed in'));
+  assert.ok(audit.items.some((i: any) => i.action === 'POST /api/me/2fa/enable' && i.actorId === mia.user.id));
+  assert.ok(!audit.items.some((i: any) => /password/i.test(JSON.stringify(i)) && i.action.startsWith('PATCH')), 'no bodies');
+  const people = await (await api('/api/users')).json();
+  assert.equal(people.find((u: any) => u.id === mia.user.id).security.twoFactor, false);
+  assert.equal((await api('/api/users/' + mia.user.id, { method: 'PATCH', json: { accessUntil: 'soon' } })).status, 400);
+  assert.equal((await (await api('/api/users/' + mia.user.id, { method: 'PATCH', json: { accessUntil: '2020-01-31' } })).json()).accessUntil, '2020-01-31');
+  const miaToken = (await login2({ email: 'mia@studio.example', password: newPw })).status;
+  assert.equal(miaToken, 403, 'access ended');
+  assert.equal((await api('/api/users/' + mia.user.id, { method: 'PATCH', json: { accessUntil: null } })).status, 200);
+  token = mia.token;
+  assert.equal((await api('/api/admin/audit')).status, 403);
+  token = admin;
   // Passkeys: options carry the workspace as relying party; unknown tickets and unstarted registrations are refused.
   const regOpts = await (await api('/api/me/passkeys/options', { method: 'POST' })).json();
   assert.ok(regOpts.challenge && regOpts.rp?.id, 'registration options name the relying party');

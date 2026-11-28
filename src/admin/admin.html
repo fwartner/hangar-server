@@ -269,10 +269,12 @@ const pages = {
   },
   users() {
     return `<div class="bar"><h1>People</h1><button class="btn primary" id="newUser">New person</button></div><div class="wrap"><table>
-      <tr><th>Name</th><th>Email</th><th>Role</th><th>Teams</th><th>Status</th><th></th></tr>
+      <tr><th>Name</th><th>Email</th><th>Role</th><th>Teams</th><th>Status</th><th>Sign-in</th><th>Last seen</th><th></th></tr>
       ${data.users.map((u) => `<tr><td><span style="display:flex;align-items:center;gap:10px;font-weight:600"><span class="ini" style="width:28px;height:28px;font-size:11px;font-weight:600">${initials(u.name || u.email)}</span>${esc(u.name)}</span></td><td style="color:var(--body)">${esc(u.email)}</td><td>${cap(u.role)}</td>
         <td style="font-size:13px;color:var(--body)">${(u.teams || []).map((t) => `${esc(t.name)} (${cap(t.role).toLowerCase()})`).join(', ')}</td>
-        <td style="font-size:13px">${u.active ? (u.mustChangePassword ? '<span class="dim">Must change password</span>' : 'Active') : '<span class="dim">Deactivated</span>'}</td>
+        <td style="font-size:13px">${!u.active ? '<span class="dim">Deactivated</span>' : u.accessUntil && u.accessUntil < new Date().toISOString().slice(0, 10) ? '<span class="bad">Access ended</span>' : u.mustChangePassword ? '<span class="dim">Must change password</span>' : 'Active'}${u.accessUntil ? `<div class="sub n">Until ${day(u.accessUntil)}</div>` : ''}</td>
+        <td style="font-size:13px;color:var(--body)">${u.security ? [u.security.passkeys ? (u.security.passkeys === 1 ? 'Passkey' : u.security.passkeys + ' passkeys') : '', u.security.twoFactor ? 'Two-factor' : ''].filter(Boolean).join(', ') || 'Password only' : ''}</td>
+        <td class="n" style="font-size:13px;color:var(--body);white-space:nowrap">${u.lastSeen ? when(u.lastSeen) : '<span class="dim">Never</span>'}</td>
         <td class="act"><button class="btn" data-user="${esc(u.id)}">Edit</button> ${u.id !== me.user.id ? `<button class="btn danger" data-deluser="${esc(u.id)}">Delete</button>` : ''}</td></tr>`).join('')}
     </table></div>`;
   },
@@ -358,11 +360,11 @@ async function render() {
   }
   if (!me) { try { await load(); } catch { return; } }
   if (me.user.mustChangePassword) page = 'account';
-  const tabs = ['shoots', 'projects', 'board', 'schedule', 'deliveries', 'clients', 'teams', 'activity', ...(isAdmin() ? ['users'] : []), 'trash', 'account', 'server', ...(isAdmin() ? ['settings'] : [])];
+  const tabs = ['shoots', 'projects', 'board', 'schedule', 'deliveries', 'clients', 'teams', 'activity', ...(isAdmin() ? ['users'] : []), 'trash', 'account', 'server', ...(isAdmin() ? ['settings', 'audit'] : [])];
   if (page === 'people') page = 'users';
   if (!tabs.includes(page) && page !== 'search') page = 'shoots';
-  const LABELS = { shoots: 'Library', users: 'People', activity: 'Activity' + (unread ? ` <span class="badge n">${unread}</span>` : '') };
-  const GROUPS = [['Library', ['shoots', 'projects', 'clients']], ['Work', ['activity', 'board', 'schedule', 'deliveries']], ['Workspace', ['teams', 'users', 'trash', 'server', 'settings']]];
+  const LABELS = { shoots: 'Library', users: 'People', audit: 'Audit log', activity: 'Activity' + (unread ? ` <span class="badge n">${unread}</span>` : '') };
+  const GROUPS = [['Library', ['shoots', 'projects', 'clients']], ['Work', ['activity', 'board', 'schedule', 'deliveries']], ['Workspace', ['teams', 'users', 'trash', 'server', 'settings', 'audit']]];
   const btn = (t) => `<button data-page="${t}" ${t === page ? 'aria-current="page"' : ''}>${LABELS[t] || t[0].toUpperCase() + t.slice(1)}</button>`;
   app.innerHTML = `<div class="shell"><aside class="rail"><span class="brand">${ws.logo ? `<img src="${esc(ws.logo)}" alt="">` : `<span class="mark" aria-hidden="true">${esc((ws.name || 'H')[0])}</span>`}<strong>${esc(ws.name || 'Hangar')}</strong></span>
     <form class="find" id="findForm" role="search"><input name="q" type="search" placeholder="Search footage" aria-label="Search footage" value="${esc(page === 'search' ? query.get('q') || '' : '')}"></form>
@@ -428,10 +430,12 @@ document.addEventListener('click', (e) => {
   if (b.id === 'newUser' || d.user) { const u = data.users.find((x) => x.id === d.user) || {};
     return form(u.id ? 'Edit person' : 'New person', [{ key: 'name', label: 'Name', value: u.name }, { key: 'email', label: 'Email', type: 'email', value: u.email, required: true },
       { key: 'role', label: 'Role', type: 'select', options: ['member', 'admin'].map((r) => `<option value="${r}" ${r === u.role ? 'selected' : ''}>${cap(r)}</option>`).join('') },
+      { key: 'accessUntil', label: 'Access ends (optional)', type: 'date', value: u.accessUntil || '' },
       ...(u.id ? [{ key: 'active', label: 'Status', type: 'select', options: `<option value="1" ${u.active ? 'selected' : ''}>Active</option><option value="0" ${u.active ? '' : 'selected'}>Deactivated</option>` }] : []),
       { key: 'password', label: u.id ? 'New password (leave empty to keep)' : 'Temporary password (10+ characters)', type: 'password', required: !u.id, full: true }])
       .then((v) => v && act(() => { const json = { name: v.name, email: v.email, role: v.role, ...(v.password ? { password: v.password } : {}), ...(u.id ? { active: v.active === '1' } : {}) };
-        return api(u.id ? '/api/users/' + u.id : '/api/users', { method: u.id ? 'PATCH' : 'POST', json }); })); }
+        return api(u.id ? '/api/users/' + u.id : '/api/users', { method: u.id ? 'PATCH' : 'POST', json })
+          .then((out) => (u.id || v.accessUntil) && api('/api/users/' + out.id, { method: 'PATCH', json: { accessUntil: v.accessUntil || null } })); })); }
   if (d.delshoot) { const s = data.shoots.find((x) => x.id === d.delshoot);
     return confirm(`Move "${s.name}" with all ${s.assetCount} clips to the Trash? It disappears from every app and can be restored from the Trash.`) && act(() => api('/api/shoots/' + s.id, { method: 'DELETE' })); }
   if (d.restore) return act(() => api(`/api/trash/${d.restore}/restore`, { method: 'POST' }));

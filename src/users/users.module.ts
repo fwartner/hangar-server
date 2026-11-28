@@ -5,7 +5,7 @@ import { Can, CurrentUser } from '../auth/auth.guard';
 import { userJson } from '../auth/auth.service';
 import { CreateUserDto, UpdateUserDto } from '../auth/dto';
 import { hashPassword } from '../auth/passwords';
-import { fail, trimmed } from '../common/util';
+import { day, fail, trimmed } from '../common/util';
 import { Events } from '../events';
 import { PermissionsService, type User } from '../permissions/permissions.service';
 import { DbService, accessChanged } from '../prisma/db.service';
@@ -22,8 +22,10 @@ export class UsersController {
     return u;
   }
   private async out(u: UserRow) {
-    const teams = await this.db.teamMember.findMany({ where: { userId: u.id }, include: { team: true } });
-    return { ...userJson(u), active: u.active, created: u.createdAt.toISOString(),
+    const [teams, passkeys, seen] = await Promise.all([this.db.teamMember.findMany({ where: { userId: u.id }, include: { team: true } }),
+      this.db.passkey.count({ where: { userId: u.id } }), this.db.token.findFirst({ where: { userId: u.id }, orderBy: { lastSeen: 'desc' }, select: { lastSeen: true } })]);
+    return { ...userJson(u), active: u.active, created: u.createdAt.toISOString(), accessUntil: u.accessUntil?.toISOString().slice(0, 10) ?? null,
+      security: { twoFactor: !!u.totp, passkeys }, lastSeen: seen?.lastSeen.toISOString() ?? null,
       teams: teams.map((m) => ({ id: m.team.id, name: m.team.name, role: m.role })) };
   }
   private activeAdmins = () => this.db.user.count({ where: { role: 'admin', active: true } });
@@ -56,11 +58,13 @@ export class UsersController {
     if (b.password !== undefined) this.settings.checkPassword(b.password);
     const role = b.role === undefined ? undefined : b.role === 'admin' ? 'admin' : 'member';
     const active = typeof b.active === 'boolean' ? b.active : undefined;
+    const accessUntil = b.accessUntil === undefined ? undefined : b.accessUntil === null || b.accessUntil === '' ? null : day(b.accessUntil) ? new Date(day(b.accessUntil) + 'T23:59:59') : 'bad';
+    if (accessUntil === 'bad') throw fail(400, 'Access end must look like 2026-12-31');
     const losesAdmin = u.role === 'admin' && u.active && (role === 'member' || active === false);
     if (losesAdmin && await this.activeAdmins() <= 1) throw fail(409, 'Keep at least one active admin');
     if (b.email !== undefined) await this.emailFree(b.email, u.id);
     const updated = await this.db.tx(async (tx) => {
-      const r = await tx.user.update({ where: { id: u.id }, data: { name: trimmed(b.name, 80) || undefined, email: b.email, role, active,
+      const r = await tx.user.update({ where: { id: u.id }, data: { name: trimmed(b.name, 80) || undefined, email: b.email, role, active, accessUntil,
         ...(b.password ? { pass: hashPassword(b.password), mustChange: u.id !== me.id ? true : undefined } : {}) } });
       if (active === false || b.password) await tx.token.deleteMany({ where: { userId: u.id } });
       if (role !== undefined || active !== undefined) await accessChanged(tx);
