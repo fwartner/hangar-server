@@ -82,7 +82,7 @@ shootPage = function (id) {
   if (!s) return html;
   const clips = shootClips(id), clip = clips.find((a) => a.id === query.get('clip')) || clips[0];
   const prev = afterRender;
-  afterRender = () => { prev?.(); strokes = []; $('#v')?.addEventListener('loadedmetadata', () => drawRange()); setTimeout(drawRange, 300); presence(); };
+  afterRender = () => { prev?.(); strokes = []; $('#v')?.addEventListener('loadedmetadata', () => drawRange()); setTimeout(drawRange, 300); presence(); liveBar(); if (live.es && live.state) $('#v')?.addEventListener('loadedmetadata', () => liveApply(live.state), { once: true }); };
   return html.replace(/(<div class="track" id="track"[^]*?<\/div><\/div>)/, `$1${timeline(s, clip)}`)
     .replace('<label class="check"><input type="checkbox" name="at" checked>', '<button type="button" class="btn ghost" id="drawBtn" aria-pressed="false" title="Draw on the frame (D)">Draw</button><label class="check"><input type="checkbox" name="at" checked>');
 };
@@ -273,7 +273,9 @@ document.addEventListener('click', (e) => {
 /* Who else is on this shoot: a heartbeat every 5 s and faces next to the title. */
 let beat = null;
 async function presence() {
+  if (live.shootId && (page !== 'shoots' || sub !== live.shootId)) liveStop();
   if (page !== 'shoots' || !sub || !token) return;
+  liveTick();
   const v = $('#v'), clip = clipNow();
   api('/api/presence', { method: 'POST', json: { shootId: sub, clipId: clip?.id, t: v?.currentTime || 0, playing: !!v && !v.paused } }).catch(() => {});
   const others = await api('/api/presence?shootId=' + sub).catch(() => []);
@@ -284,6 +286,63 @@ async function presence() {
     + `<span>${others.length === 1 ? esc(others[0].name.split(' ')[0]) + ' is here' : others.length + ' people here'}</span>` : '';
 }
 setInterval(presence, 5000);
+
+/* Live review: one person leads, everyone else on the shoot can follow play, pause, seeking and clip changes. */
+const live = { shootId: null, leading: false, state: null, followers: 0, es: null };
+function liveBar() {
+  if (page !== 'shoots' || !sub || !$('#v')) return;
+  let box = $('#live');
+  if (!box) { $('.shoot')?.insertAdjacentHTML('beforebegin', '<div class="live" id="live" role="status" aria-live="polite"></div>'); box = $('#live'); }
+  const s = live.state, mine = s && s.leaderId === me.user.id;
+  box.innerHTML = live.leading ? `<span class="rec" aria-hidden="true"></span><span class="grow">Live session: you lead. ${live.followers ? live.followers + (live.followers === 1 ? ' person follows.' : ' people follow.') : 'Nobody follows yet.'} Play, pause and change clips; they follow.</span><button class="btn" id="liveEnd">End session</button>`
+    : live.es && s ? `<span class="rec" aria-hidden="true"></span><span class="grow">Following ${esc(s.leaderName)}${s.playing ? '' : ', paused at ' + clock(s.t)}.</span><button class="btn" id="liveUnfollow">Stop following</button>`
+    : s && !mine ? `<span class="rec" aria-hidden="true"></span><span class="grow">${esc(s.leaderName)} is leading a live session${s.playing ? '' : ', paused at ' + clock(s.t)}.</span><button class="btn primary" id="liveFollow">Follow</button>`
+    : `<span class="grow dim">Review together: start a live session and everyone on this shoot can follow your player.</span><button class="btn" id="liveStart">Start live session</button>`;
+}
+function liveSend() {
+  if (!live.leading) return;
+  const v = $('#v'), c = clipNow();
+  api('/api/presence/live', { method: 'POST', json: { shootId: live.shootId, clipId: c?.id, t: v?.currentTime || 0, playing: !!v && !v.paused } })
+    .then((r) => { if (r.followers !== live.followers) { live.followers = r.followers; liveBar(); } }, (err) => { live.leading = false; alert(err.message); liveBar(); });
+}
+async function liveTick() {
+  if (live.leading) return liveSend();
+  if (live.es) return;
+  const r = await api('/api/presence/live?shootId=' + sub).catch(() => null);
+  live.state = r?.live || null; liveBar();
+}
+/** Follower: jump to the leader's clip and time; re-seek only when more than half a second off. */
+function liveApply(s) {
+  live.state = s;
+  if (!s) { liveStop(); return; }
+  const target = s.t + (s.playing ? (s.ago || 0) / 1000 : 0);
+  if (s.clipId && s.clipId !== clipNow()?.id) { go(`shoots/${sub}?clip=${s.clipId}&t=${target.toFixed(2)}`); return; }
+  const v = $('#v'); if (v) {
+    if (Math.abs(v.currentTime - target) > 0.5) v.currentTime = target;
+    if (s.playing && v.paused) v.play().catch(() => {}); else if (!s.playing && !v.paused) v.pause();
+  }
+  liveBar();
+}
+function liveFollow() {
+  live.shootId = sub;
+  live.es = new EventSource(`/api/presence/live/stream?shootId=${encodeURIComponent(sub)}&token=${encodeURIComponent(token)}`);
+  live.es.onmessage = (e) => liveApply(JSON.parse(e.data));
+  live.es.onerror = () => { liveStop(); };
+  liveBar();
+}
+function liveStop() {
+  if (live.leading) api('/api/presence/live?shootId=' + live.shootId, { method: 'DELETE' }).catch(() => {});
+  live.es?.close(); Object.assign(live, { shootId: null, leading: false, es: null, followers: 0 });
+  liveBar();
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'liveStart') { live.shootId = sub; live.leading = true; liveSend(); liveBar(); }
+  if (b.id === 'liveEnd' || b.id === 'liveUnfollow') { liveStop(); live.state = null; liveTick(); }
+  if (b.id === 'liveFollow') liveFollow();
+});
+for (const ev of ['play', 'pause', 'seeked']) document.addEventListener(ev, (e) => { if (e.target.id === 'v' && live.leading) liveSend(); }, true);
+document.addEventListener('loadedmetadata', (e) => { if (e.target.id === 'v' && live.leading) liveSend(); }, true);
 
 /* Library: arrow keys move between posters, Enter opens, Space plays the shoot in Quick Look. */
 let kb = -1;
