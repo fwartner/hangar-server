@@ -50,7 +50,7 @@ const len = (s) => { s = Math.round(s || 0); return s >= 3600 ? `${Math.floor(s 
 const camName = (a) => `${a.camera.make} ${a.camera.model}`.trim() || 'Unknown camera';
 const poster = (shootId) => data.assets.find((a) => a.shootId === shootId && a.hasPoster);
 const frame = (a, extra = '') => `<span class="frame">${a?.hasPoster ? `<img loading="lazy" src="${media(a.id, 'poster.jpg')}" alt="">` : ''}${extra}</span>`;
-const canEdit = (s) => isAdmin() || (!s.projectId ? s.createdBy === me.user.id : ['manager', 'editor'].includes(myRole(data.projects.find((p) => p.id === s.projectId)?.teamId)));
+const canEdit = (s) => isAdmin() || (!s.projectId ? s.createdBy === me.user.id : canIn(data.projects.find((p) => p.id === s.projectId)?.teamId, 'footage.edit'));
 const withMentions = (text) => esc(text).replace(/@([\p{L}][\p{L}\p{N}._-]*(?:@[\w.-]+)?)/gu, '<span class="mention">@$1</span>');
 const tableView = pages.shoots;
 
@@ -304,7 +304,7 @@ render = async () => { await baseRender(); listen(); };
 /* ---------- Deliveries: versions sent to clients, their notes and decisions ---------- */
 const STATUS = { draft: 'Draft', sent: 'Waiting for the client', approved: 'Approved', changes: 'Changes requested' };
 const statusText = (d) => `<span class="${d.status === 'approved' ? 'ok' : d.status === 'changes' ? 'bad' : 'dim'}" style="font-size:13px;font-weight:500">${STATUS[d.status] || d.status}</span>`;
-const editableProjects = () => data.projects.filter((p) => isAdmin() || ['manager', 'editor'].includes(myRole(p.teamId)));
+const editableProjects = () => data.projects.filter((p) => canIn(p.teamId, 'work.edit'));
 
 pages.deliveries = async () => (sub ? deliveryPage(sub) : deliveryList());
 
@@ -323,7 +323,7 @@ async function deliveryPage(id) {
   let d;
   try { d = await api('/api/deliveries/' + id); } catch (e) { return `<a class="back" href="#/deliveries">‹ Deliveries</a><p class="dim">${esc(e.message)}</p>`; }
   const v = d.versions.find((x) => x.number === Number(query.get('v'))) || d.versions[d.versions.length - 1], p = data.projects.find((x) => x.id === d.projectId);
-  const edit = isAdmin() || ['manager', 'editor'].includes(myRole(p?.teamId));
+  const edit = canIn(p?.teamId, 'work.edit');
   const clip = (aid) => data.assets.find((a) => a.id === aid) || { id: aid, fileName: 'Clip no longer in the library' };
   afterRender = () => {
     for (const f of document.querySelectorAll('form[data-reply]')) f.onsubmit = async (e) => {
@@ -437,7 +437,7 @@ pages.board = async () => {
   if (!visible.length) return '<h1>Board</h1><p class="dim">Create a project first; every project has its own board.</p>';
   boardProject = query.get('project') && visible.some((p) => p.id === query.get('project')) ? query.get('project') : boardProject || visible[0].id;
   boardTasks = await api('/api/tasks?projectId=' + boardProject);
-  const p = visible.find((x) => x.id === boardProject), edit = isAdmin() || ['manager', 'editor'].includes(myRole(p.teamId));
+  const p = visible.find((x) => x.id === boardProject), edit = canIn(p.teamId, 'work.edit');
   afterRender = () => {
     $('#boardProject').onchange = (e) => go('board?project=' + e.target.value);
     if (edit) dragAndDrop();
@@ -502,7 +502,7 @@ document.addEventListener('click', async (e) => {
     if (d.task && !e.target.closest('a')) {
       const t = boardTasks.find((x) => x.id === d.task); if (!t) return;
       const p = data.projects.find((x) => x.id === t.projectId);
-      if (!(isAdmin() || ['manager', 'editor'].includes(myRole(p?.teamId)))) return;
+      if (!(canIn(p?.teamId, 'work.edit'))) return;
       const v = await taskForm(t);
       if (v) { await api('/api/tasks/' + t.id, { method: 'PATCH', json: { ...v, assigneeId: v.assigneeId || null, dueOn: v.dueOn || null } }); return render(); }
       return;
@@ -529,7 +529,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 @media (max-width:720px){.cal{grid-template-columns:1fr}.cal .h,.cal .d.out:not(:has(a)){display:none}.cal .d{min-height:0}}</style>`);
 const dayLong = (d) => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const ymd = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
-const editableProject = (id) => { const p = data.projects.find((x) => x.id === id); return !!p && (isAdmin() || ['manager', 'editor'].includes(myRole(p.teamId))); };
+const editableProject = (id) => { const p = data.projects.find((x) => x.id === id); return !!p && (canIn(p.teamId, 'work.edit')); };
 
 pages.schedule = async () => (sub ? callSheet(sub) : calendar());
 
@@ -675,7 +675,9 @@ document.addEventListener('click', async (e) => {
 });
 
 /* Audit log (admins): who changed what. Routes read as sentences where we know them. */
-const AUDIT = [[/^PATCH \/api\/admin\/settings$/, 'changed settings'], [/^POST \/api\/users$/, 'added a person'], [/^PATCH \/api\/users\/:id$/, 'changed a person'], [/^DELETE \/api\/users\/:id$/, 'deleted a person'],
+const AUDIT = [[/^POST \/api\/roles$/, 'made a role'], [/^PATCH \/api\/roles\/:id$/, 'changed a role'], [/^DELETE \/api\/roles\/:id$/, 'deleted a role'],
+  [/^POST \/api\/me\/tokens$/, 'made an assistant token'], [/^POST \/api\/admin\/jobs/, 'retried imports'], [/^DELETE \/api\/admin\/jobs$/, 'cleared the import list'],
+  [/^PATCH \/api\/admin\/settings$/, 'changed settings'], [/^POST \/api\/users$/, 'added a person'], [/^PATCH \/api\/users\/:id$/, 'changed a person'], [/^DELETE \/api\/users\/:id$/, 'deleted a person'],
   [/^(POST|PATCH|DELETE) \/api\/teams/, 'changed a team'], [/^DELETE \/api\/shoots\/:id$/, 'moved a shoot to the Trash'], [/^PATCH \/api\/shoots\/:id$/, 'changed a shoot'],
   [/^POST \/api\/trash\/:id\/restore$/, 'restored from the Trash'], [/^DELETE \/api\/trash\/:id$/, 'deleted from the Trash for good'], [/^POST \/api\/shares/, 'made a share link'],
   [/^(POST|PATCH|DELETE) \/api\/deliveries/, 'changed a delivery'], [/^(POST|PATCH|DELETE) \/api\/projects/, 'changed a project'], [/^(POST|PATCH|DELETE) \/api\/clients/, 'changed a client'],

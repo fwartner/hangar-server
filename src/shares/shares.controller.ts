@@ -32,7 +32,7 @@ export class SharesController {
   @Post() @HttpCode(200)
   async create(@CurrentUser() user: User, @Body() b: ShareDto) {
     const shoot = await this.shoot(String(b.shootId));
-    await this.perms.require(user, 'shoot.edit', { shoot });
+    await this.perms.require(user, 'share.create', { shoot });
     const set = this.settings;
     const days = b.expiresDays === undefined ? set.get('shares.expiryDays') : Number(b.expiresDays);
     const password = typeof b.password === 'string' && b.password ? b.password : null;

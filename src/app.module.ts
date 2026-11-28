@@ -27,13 +27,14 @@ import { SharesModule } from './shares/shares.module';
 import { StatusModule } from './status/status.module';
 import { SyncModule } from './sync/sync.module';
 import { TeamsModule } from './teams/teams.module';
+import { RolesModule } from './roles/roles.module';
 import { TrashModule } from './trash/trash.module';
 import { UploadsModule } from './uploads/uploads.module';
 import { UsersModule } from './users/users.module';
 
 @Module({
   imports: [AuditModule, PresenceModule, McpModule, ScheduleModule, TasksModule, DeliveriesModule, CommentsModule, ActivityModule, SearchModule, 
-    EventEmitterModule.forRoot({ maxListeners: 1000 }), DbModule, SettingsModule, EmailModule, PermissionsModule, AuthModule, UsersModule, TeamsModule, ClientsModule,
+    EventEmitterModule.forRoot({ maxListeners: 1000 }), DbModule, SettingsModule, EmailModule, PermissionsModule, AuthModule, UsersModule, TeamsModule, RolesModule, ClientsModule,
     ProjectsModule, LibraryModule, SyncModule, UploadsModule, SharesModule, ResolveModule, TrashModule, ImportModule, AdminModule, StatusModule, SettingsApiModule,
   ],
   providers: [

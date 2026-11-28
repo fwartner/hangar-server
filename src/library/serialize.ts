@@ -68,10 +68,10 @@ export async function assetsOfShoot(db: Db, shootId: string) {
 }
 
 export async function teamsJson(db: Db, teams: Team[]) {
-  const members = await db.teamMember.findMany({ where: { teamId: { in: teams.map((t) => t.id) } }, include: { user: true },
+  const members = await db.teamMember.findMany({ where: { teamId: { in: teams.map((t) => t.id) } }, include: { user: true, customRole: true },
     orderBy: { user: { name: 'asc' } } });
   return teams.map((t) => ({ id: t.id, name: t.name, color: t.color ?? null, seq: t.seq,
-    members: members.filter((m) => m.teamId === t.id).map((m) => ({ userId: m.userId, name: m.user.name, email: m.user.email, role: m.role })) }));
+    members: members.filter((m) => m.teamId === t.id).map((m) => ({ userId: m.userId, name: m.user.name, email: m.user.email, role: m.role, roleId: m.roleId, roleName: m.customRole?.name ?? null })) }));
 }
 
 export const clientJson = (c: Client) => ({ id: c.id, name: c.name, contact: c.contact, email: c.email, phone: c.phone,

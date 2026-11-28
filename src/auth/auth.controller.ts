@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Req } from
 import type { Request } from 'express';
 import { DbService } from '../prisma/db.service';
 import { SettingsService } from '../settings/settings.service';
-import type { User } from '../permissions/permissions.service';
+import { BUILTIN, type TeamRole, type User } from '../permissions/permissions.service';
 import { fail, trimmed } from '../common/util';
 import { CurrentUser, Public } from './auth.guard';
 import { AuthService, userJson } from './auth.service';
@@ -39,10 +39,11 @@ export class AuthController {
   @Get('me')
   async me(@CurrentUser() user: User) {
     const [teams, devices] = await Promise.all([
-      this.db.teamMember.findMany({ where: { userId: user.id }, include: { team: true }, orderBy: { team: { name: 'asc' } } }),
+      this.db.teamMember.findMany({ where: { userId: user.id }, include: { team: true, customRole: true }, orderBy: { team: { name: 'asc' } } }),
       this.db.token.findMany({ where: { userId: user.id, kind: 'device' }, orderBy: { lastSeen: 'desc' } }),
     ]);
-    return { user, teams: teams.map((m) => ({ id: m.team.id, name: m.team.name, role: m.role })),
+    return { user, teams: teams.map((m) => ({ id: m.team.id, name: m.team.name, role: m.role, roleId: m.roleId, roleName: m.customRole?.name ?? null,
+        perms: m.customRole ? m.customRole.perms : BUILTIN[m.role as TeamRole] ?? [] })),
       devices: devices.map((d) => ({ id: d.id, name: d.device, lastSeen: d.lastSeen.toISOString(), current: d.id === user.tokenId })) };
   }
 
