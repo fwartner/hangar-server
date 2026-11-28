@@ -675,7 +675,7 @@ document.addEventListener('click', async (e) => {
 });
 
 /* Audit log (admins): who changed what. Routes read as sentences where we know them. */
-const AUDIT = [[/^POST \/api\/roles$/, 'made a role'], [/^PATCH \/api\/roles\/:id$/, 'changed a role'], [/^DELETE \/api\/roles\/:id$/, 'deleted a role'],
+const AUDIT = [[/^POST \/api\/clients\/:id\/portal-link$/, 'emailed a portal link'], [/^POST \/api\/roles$/, 'made a role'], [/^PATCH \/api\/roles\/:id$/, 'changed a role'], [/^DELETE \/api\/roles\/:id$/, 'deleted a role'],
   [/^POST \/api\/me\/tokens$/, 'made an assistant token'], [/^POST \/api\/admin\/jobs/, 'retried imports'], [/^DELETE \/api\/admin\/jobs$/, 'cleared the import list'],
   [/^PATCH \/api\/admin\/settings$/, 'changed settings'], [/^POST \/api\/users$/, 'added a person'], [/^PATCH \/api\/users\/:id$/, 'changed a person'], [/^DELETE \/api\/users\/:id$/, 'deleted a person'],
   [/^(POST|PATCH|DELETE) \/api\/teams/, 'changed a team'], [/^DELETE \/api\/shoots\/:id$/, 'moved a shoot to the Trash'], [/^PATCH \/api\/shoots\/:id$/, 'changed a shoot'],
@@ -707,7 +707,7 @@ async function projectPage(id) {
   const today = new Date().toISOString().slice(0, 10);
   const [dels, tasks, days, feed] = await Promise.all([api('/api/deliveries?projectId=' + id), api('/api/tasks?projectId=' + id),
     api(`/api/schedule?projectId=${id}&from=${today}`), api('/api/activity?limit=8&projectId=' + id)]);
-  const c = data.clients.find((x) => x.id === p.clientId), team = data.teams.find((t) => t.id === p.teamId), edit = canManage(p.teamId);
+  const c = data.clients.find((x) => x.id === p.clientId), team = data.teams.find((t) => t.id === p.teamId), edit = canIn(p.teamId, 'projects.manage');
   const shoots = data.shoots.filter((s) => s.projectId === id).sort((a, b) => b.startAt.localeCompare(a.startAt));
   const open = tasks.filter((t) => t.status !== 'done');
   return `<a class="back" href="#/projects">‹ Projects</a>
@@ -731,11 +731,14 @@ async function projectPage(id) {
 function clientPage(id) {
   const c = data.clients.find((x) => x.id === id);
   if (!c) return '<a class="back" href="#/clients">‹ Clients</a><p class="dim">This client is gone, or you can\'t see it.</p>';
-  const projects = data.projects.filter((p) => p.clientId === id), edit = c.teamId ? canManage(c.teamId) : isAdmin();
+  const projects = data.projects.filter((p) => p.clientId === id), edit = c.teamId ? canIn(c.teamId, 'clients.manage') : isAdmin();
   return `<a class="back" href="#/clients">‹ Clients</a><div class="bar"><h1>${esc(c.name)}</h1>${edit ? `<button class="btn" data-client="${esc(c.id)}">Edit</button>` : ''}</div>
     <div class="shoot"><section><h2 class="month">Projects<span class="n">${projects.length}</span></h2>
       ${projects.length ? `<div class="wrap"><table><tr><th>Project</th><th>Status</th><th>Due</th><th class="r">Shoots</th><th class="r">Footage</th></tr>${projects.map((p) => `<tr><td style="font-weight:600"><a href="#/projects/${esc(p.id)}" style="text-decoration:none">${esc(p.name)}</a></td><td>${cap(p.status)}</td><td class="n">${day(p.dueOn)}</td><td class="n r">${p.shootCount}</td><td class="n r">${bytes(p.size)}</td></tr>`).join('')}</table></div>` : '<p class="dim">No projects for this client yet.</p>'}
     </section><aside><div class="panel"><h2>Contact</h2><dl class="kv">${c.contact ? `<dt>Name</dt><dd>${esc(c.contact)}</dd>` : ''}${c.email ? `<dt>Email</dt><dd><a href="mailto:${esc(c.email)}">${esc(c.email)}</a></dd>` : ''}${c.phone ? `<dt>Phone</dt><dd class="n">${esc(c.phone)}</dd>` : ''}<dt>Team</dt><dd>${c.teamId ? name('teams', c.teamId) : 'All teams'}</dd></dl></div>
+      <div class="panel"><h2>Client portal</h2><p class="dim" style="margin:0;font-size:13px">The contact signs in with a magic link at <span class="n">${esc(location.origin)}/p</span> and sees every delivery for this client in one place.</p>
+        ${edit ? `<label class="check"><input type="checkbox" data-portal="${esc(c.id)}" ${c.portal ? 'checked' : ''} ${c.email ? '' : 'disabled'}> ${c.email ? 'Portal access for ' + esc(c.email) : 'Add an email address to turn it on'}</label>
+          ${c.portal && c.email ? `<button class="btn" data-portallink="${esc(c.id)}">Email a sign-in link</button>` : ''}` : `<p style="margin:0">${c.portal ? 'On' : 'Off'}</p>`}</div>
       <div class="panel"><h2>Internal notes</h2><p class="dim" style="margin:0;font-size:12px">Only your team sees these.</p><p style="margin:0;white-space:pre-line">${c.notes ? esc(c.notes) : '<span class="dim">None yet.</span>'}</p></div></aside></div>`;
 }
 

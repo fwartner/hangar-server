@@ -75,7 +75,7 @@ export async function teamsJson(db: Db, teams: Team[]) {
 }
 
 export const clientJson = (c: Client) => ({ id: c.id, name: c.name, contact: c.contact, email: c.email, phone: c.phone,
-  notes: c.notes, teamId: c.teamId ?? null, seq: c.seq });
+  notes: c.notes, portal: c.portal, teamId: c.teamId ?? null, seq: c.seq });
 
 export async function projectsJson(db: Db, projects: Project[]) {
   const ids = projects.map((p) => p.id);
