@@ -266,6 +266,14 @@ test('teams, clients, projects and who sees what', async () => {
   assert.equal((await api('/api/me/2fa/disable', { method: 'POST', json: { currentPassword: 'nope' } })).status, 403);
   assert.equal((await (await api('/api/me/2fa/disable', { method: 'POST', json: { currentPassword: newPw } })).json()).enabled, false);
   token = admin;
+  // Passkeys: options carry the workspace as relying party; unknown tickets and unstarted registrations are refused.
+  const regOpts = await (await api('/api/me/passkeys/options', { method: 'POST' })).json();
+  assert.ok(regOpts.challenge && regOpts.rp?.id, 'registration options name the relying party');
+  assert.deepEqual(await (await api('/api/me/passkeys')).json(), []);
+  const lo = await (await fetch(base + '/api/passkeys/login/options', { method: 'POST' })).json();
+  assert.ok(lo.ticket && lo.options.challenge);
+  assert.equal((await fetch(base + '/api/passkeys/login', { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ticket: 'nope', response: { id: 'x' } }) })).status, 401);
   const prefs = await (await api('/api/me/notifications')).json();
   assert.ok(prefs.kinds.some((k: any) => k.id === 'comment.mention' && k.allowed));
   assert.equal((await api('/api/me/notifications', { method: 'PATCH', json: { digest: ['bogus'] } })).status, 400);
