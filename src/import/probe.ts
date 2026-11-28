@@ -32,7 +32,7 @@ export function parseMeta(probe: Probe, opts: { fileName: string; mtime: Date; e
   if (!make && /^DJI\b/i.test(encoder)) { make = 'DJI'; model = djiModel(encoder); }
   if (!make && /^DJI_/i.test(opts.fileName)) make = 'DJI';
   if (!make && (tags['firmware']?.startsWith('H') || /gopro/i.test(tags['handler_name'] ?? ''))) { make = 'GoPro'; model = model || 'GoPro'; }
-  const sony = opts.sonyXml && parseSonyXml(opts.sonyXml);
+  const sony = opts.sonyXml ? parseSonyXml(opts.sonyXml) : null;
   if (sony) { make = sony.make; model = sony.model; }
   if (/^SONY$/i.test(make)) make = 'Sony';
   if (make === 'DJI' && !model) model = 'Drone';

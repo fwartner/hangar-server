@@ -1,0 +1,13 @@
+/**
+ * Domain events (EventEmitter2 via @nestjs/event-emitter). Nothing listens to most of them yet: they are the hooks for
+ * notifications later. `seq` is internal: a new sync seq was committed (drives /api/events).
+ */
+export const Events = {
+  seq: 'sync.seq',
+  uploadImported: 'upload.imported', // { assetId, shootId, userId }
+  shootMoved: 'shoot.moved', // { shootId, fromProjectId, toProjectId, userId }
+  shareCreated: 'share.created', // { token, shootId, userId }
+  userInvited: 'user.invited', // { userId, email, invitedBy }
+  itemDeleted: 'trash.deleted', // { trashId, kind, shootId, userId }
+  itemRestored: 'trash.restored', // { trashId, shootId, userId }
+} as const;

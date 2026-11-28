@@ -5,6 +5,8 @@ const data = env.HANGAR_DATA ?? '/data';
 
 export const config = {
   port: Number(env.PORT ?? 8080),
+  /** postgresql://user:pass@host:5432/db */
+  databaseUrl: env.DATABASE_URL ?? '',
   /** Public base URL for share links, e.g. https://hangar.tailnet.ts.net */
   publicUrl: (env.HANGAR_PUBLIC_URL ?? '').replace(/\/$/, ''),
   library: env.HANGAR_LIBRARY ?? '/library',
@@ -13,7 +15,6 @@ export const config = {
   cache: env.HANGAR_CACHE ?? '/cache',
   ingest: env.HANGAR_INGEST ?? '/ingest',
   data,
-  db: join(data, 'hangar.db'),
   uploads: join(data, 'uploads'),
   staging: join(data, 'staging'),
   cities: env.HANGAR_CITIES ?? join(data, 'cities15000.txt'),

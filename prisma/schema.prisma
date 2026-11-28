@@ -1,0 +1,251 @@
+// Hangar data model. Tables and columns are snake_case in Postgres; ids are uuid strings (text),
+// every model has createdAt/updatedAt. `seq` columns are global sync cursors (see src/prisma/db.service.ts).
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+  importFileExtension = ""
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Key/value settings: `seq` (sync cursor), `access_seq` (last visibility change), `secret` (share cookies).
+model Meta {
+  k         String   @id
+  v         String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("meta")
+}
+
+model User {
+  id         String       @id @default(uuid())
+  name       String
+  email      String       @unique @db.Citext
+  pass       String
+  role       String       @default("member")
+  mustChange Boolean      @default(false) @map("must_change")
+  active     Boolean      @default(true)
+  createdAt  DateTime     @default(now()) @map("created_at")
+  updatedAt  DateTime     @updatedAt @map("updated_at")
+  tokens     Token[]
+  teams      TeamMember[]
+
+  @@map("users")
+}
+
+/// Long-lived per-device sign-in; only the sha256 of the token is stored.
+model Token {
+  id        String   @id @default(uuid())
+  hash      String   @unique
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  device    String
+  lastSeen  DateTime @map("last_seen")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("tokens")
+}
+
+model Team {
+  id        String       @id @default(uuid())
+  name      String
+  color     String?
+  seq       Int
+  createdAt DateTime     @default(now()) @map("created_at")
+  updatedAt DateTime     @updatedAt @map("updated_at")
+  members   TeamMember[]
+  clients   Client[]
+  projects  Project[]
+
+  @@map("teams")
+}
+
+model TeamMember {
+  teamId    String   @map("team_id")
+  userId    String   @map("user_id")
+  role      String   @default("editor")
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@id([teamId, userId])
+  @@map("team_members")
+}
+
+model Client {
+  id        String    @id @default(uuid())
+  name      String
+  contact   String    @default("")
+  email     String    @default("")
+  phone     String    @default("")
+  notes     String    @default("")
+  teamId    String?   @map("team_id")
+  team      Team?     @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  seq       Int
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  projects  Project[]
+
+  @@map("clients")
+}
+
+model Project {
+  id          String   @id @default(uuid())
+  name        String
+  clientId    String?  @map("client_id")
+  client      Client?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  teamId      String   @map("team_id")
+  team        Team     @relation(fields: [teamId], references: [id])
+  status      String   @default("planning")
+  /// Calendar days as YYYY-MM-DD.
+  startsOn    String?  @map("starts_on")
+  dueOn       String?  @map("due_on")
+  description String   @default("")
+  color       String?
+  tags        Json     @default("[]")
+  seq         Int
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  shoots      Shoot[]
+
+  @@index([teamId])
+  @@map("projects")
+}
+
+model Shoot {
+  id          String   @id @default(uuid())
+  name        String
+  place       String?
+  startAt     DateTime @map("start_at")
+  endAt       DateTime @map("end_at")
+  lat         Float?
+  lon         Float?
+  /// Library folder relative to HANGAR_LIBRARY; never changes after import.
+  folder      String
+  tags        Json     @default("[]")
+  notes       String   @default("")
+  projectId   String?  @map("project_id")
+  project     Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  /// Uploader (Inbox owner). Not a foreign key: kept when the user is deleted.
+  createdById String?  @map("created_by")
+  seq         Int
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  assets      Asset[]
+  shares      Share[]
+
+  @@index([seq])
+  @@map("shoots")
+}
+
+model Asset {
+  id           String   @id @default(uuid())
+  shootId      String   @map("shoot_id")
+  shoot        Shoot    @relation(fields: [shootId], references: [id])
+  kind         String
+  fileName     String   @map("file_name")
+  relPath      String   @unique @map("rel_path")
+  size         BigInt
+  sha256       String   @unique
+  make         String
+  model        String
+  capturedAt   DateTime @map("captured_at")
+  duration     Float?
+  width        Int?
+  height       Int?
+  fps          Float?
+  codec        String?
+  bitDepth     Int?     @map("bit_depth")
+  colorProfile String?  @map("color_profile")
+  lat          Float?
+  lon          Float?
+  rating       Int      @default(0)
+  rejected     Boolean  @default(false)
+  notes        String   @default("")
+  tags         Json     @default("[]")
+  markers      Json     @default("[]")
+  hasProxy     Boolean  @default(false) @map("has_proxy")
+  hasPoster    Boolean  @default(false) @map("has_poster")
+  seq          Int
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@index([shootId])
+  @@index([seq])
+  @@map("assets")
+}
+
+/// Deletions clients must apply: entity = team | client | project | shoot | asset.
+model Tombstone {
+  seq       Int      @id
+  entity    String
+  entityId  String   @map("entity_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("tombstones")
+}
+
+model Job {
+  id        Int      @id @default(autoincrement())
+  path      String
+  status    String   @default("waiting")
+  result    String?
+  error     String?
+  userId    String?  @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@map("jobs")
+}
+
+model Upload {
+  id         String    @id @default(uuid())
+  name       String
+  size       BigInt
+  userId     String    @map("user_id")
+  modifiedAt DateTime? @map("modified_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  @@map("uploads")
+}
+
+model Share {
+  token       String    @id
+  shootId     String    @map("shoot_id")
+  shoot       Shoot     @relation(fields: [shootId], references: [id], onDelete: Cascade)
+  minRating   Int       @default(0) @map("min_rating")
+  expiresAt   DateTime? @map("expires_at")
+  pass        String?
+  /// none | proxy | original
+  download    String    @default("proxy")
+  createdById String    @map("created_by")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  @@map("shares")
+}
+
+/// Deleted footage: `data` is a snapshot { shoot, assets, shares, files } to restore from.
+model Trash {
+  id          String   @id @default(uuid())
+  kind        String
+  label       String
+  data        Json
+  size        BigInt
+  deletedById String?  @map("deleted_by")
+  deletedAt   DateTime @map("deleted_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("trash")
+}
