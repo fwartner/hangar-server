@@ -156,3 +156,16 @@ test('notification prefs: defaults, validation, quiet hours across midnight, one
   assert.equal(digestDue(p, at(9)), false, 'only in its hour');
   assert.equal(digestDue({ ...p, lastDigestAt: at(8, 0).toISOString() }, at(8, 50)), false, 'once a day');
 });
+
+test('totp: RFC 6238 vector, base32 round trip, drift window', async () => {
+  const { code, verify, base32, unbase32 } = await import('../dist/auth/totp.js');
+  const secret = base32(Buffer.from('12345678901234567890'));
+  assert.equal(secret, 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
+  assert.equal(unbase32(secret).toString(), '12345678901234567890');
+  assert.equal(code(secret, 59_000, 8), '94287082');
+  assert.equal(code(secret, 1_111_111_109_000, 8), '07081804');
+  const now = 1_800_000_000_000;
+  assert.ok(verify(secret, code(secret, now - 30_000), now), 'one step late still works');
+  assert.ok(!verify(secret, code(secret, now - 90_000), now), 'three steps late does not');
+  assert.ok(!verify(secret, 'abcdef', now));
+});

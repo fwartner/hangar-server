@@ -641,3 +641,24 @@ document.addEventListener('submit', async (e) => {
     msg.textContent = 'Saved.';
   } catch (err) { msg.textContent = err.message; }
 });
+
+/* Account: two-factor setup (secret + link, confirm with a first code, show backup codes once) and turning it off. */
+document.addEventListener('click', async (e) => {
+  if (e.target.id !== 'tfSetup') return;
+  const r = await api('/api/me/2fa/setup', { method: 'POST' });
+  $('#tfBox').innerHTML = `<p class="lede" style="margin:4px 0 12px">Add Hangar to your authenticator app: <a href="${esc(r.url)}">open it on this device</a>, or type the key below. Then enter the code it shows.</p>
+    <p class="n" style="font-size:17px;letter-spacing:.08em;word-break:break-all;margin:0 0 16px;user-select:all">${esc(r.secret.replace(/(.{4})/g, '$1 ').trim())}</p>
+    <form id="tfOn" style="display:flex;gap:8px;align-items:flex-end"><label style="width:200px">Code<input name="code" inputmode="numeric" autocomplete="one-time-code" required></label><button class="btn primary">Turn on</button></form><p class="err" id="tfErr"></p>`;
+  $('#tfOn [name=code]').focus();
+});
+document.addEventListener('submit', async (e) => {
+  const id = e.target.id; if (id !== 'tfOn' && id !== 'tfOff') return;
+  e.preventDefault();
+  try {
+    const f = Object.fromEntries(new FormData(e.target));
+    if (id === 'tfOff') { await api('/api/me/2fa/disable', { method: 'POST', json: f }); return render(); }
+    const r = await api('/api/me/2fa/enable', { method: 'POST', json: f });
+    $('#tfBox').innerHTML = `<p class="note" style="max-width:none">Two-factor sign-in is on. Keep these backup codes somewhere safe; each works once if your phone isn't at hand. They won't be shown again.</p>
+      <p class="n" style="columns:2;font-size:15px;line-height:1.9;margin:0 0 12px;user-select:all">${r.backupCodes.map(esc).join('<br>')}</p><button class="btn" data-page="account">Done</button>`;
+  } catch (err) { $('#tfErr').textContent = err.message; }
+});

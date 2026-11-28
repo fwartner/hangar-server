@@ -277,7 +277,7 @@ const pages = {
     </table></div>`;
   },
   async account() {
-    const np = me.user.mustChangePassword ? null : await api('/api/me/notifications').catch(() => null);
+    const [np, tf] = me.user.mustChangePassword ? [null, null] : await Promise.all([api('/api/me/notifications').catch(() => null), api('/api/me/2fa').catch(() => null)]);
     return `<div class="bar"><h1>Your account</h1></div>${me.user.mustChangePassword ? '<p class="note">You signed in with a generated password. Set your own email and password to continue.</p>' : ''}
       <form id="accountForm" class="grid" style="max-width:640px" autocomplete="off">
         <label>Name<input name="name" value="${esc(me.user.name)}"></label><label>Email<input name="email" type="email" value="${esc(me.user.email)}"></label>
@@ -287,6 +287,9 @@ const pages = {
       <h2 style="margin:40px 0 4px">Signed-in devices</h2><div class="rows" style="max-width:640px">
       ${me.devices.map((d) => `<div><span class="grow"><span style="font-weight:500">${esc(d.name)}</span><span class="sub">${d.current ? 'This browser' : 'Last seen ' + when(d.lastSeen)}</span></span>
         ${d.current ? '' : `<button class="btn" data-device="${esc(d.id)}">Sign out</button>`}</div>`).join('')}</div>
+      ${tf ? `<h2 style="margin:40px 0 4px">Two-factor sign-in</h2><div id="tfBox" style="max-width:640px">${tf.enabled
+        ? `<p class="lede" style="margin:4px 0 12px">On. Signing in asks for a code from your authenticator app. ${tf.backupCodesLeft} backup ${tf.backupCodesLeft === 1 ? 'code' : 'codes'} left.</p><form id="tfOff" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap"><label style="flex:1;min-width:220px">Current password to turn it off<input type="password" name="currentPassword" autocomplete="current-password" required></label><button class="btn danger">Turn off</button></form>`
+        : '<p class="lede" style="margin:4px 0 12px">Off. With it on, signing in also needs a code from an authenticator app such as 1Password, Google Authenticator or the iPhone Passwords app.</p><button class="btn" id="tfSetup">Set up two-factor sign-in</button>'}<p class="err" id="tfErr"></p></div>` : ''}
       ${np ? `<h2 style="margin:40px 0 4px">Notifications</h2><p class="lede" style="margin:4px 0 16px">Choose what reaches you by email. Quiet hours hold emails back; the daily digest sums up what happened.</p>
       <form id="notifyForm" style="max-width:640px;display:flex;flex-direction:column;gap:20px"><div class="rows" style="margin:0">
         ${np.kinds.map((k) => `<div><span class="grow"><span>${esc(k.label)}</span>${k.allowed ? '' : '<span class="sub">Off for everyone in Settings &gt; Email</span>'}</span>
@@ -341,7 +344,12 @@ async function render() {
       e.preventDefault();
       try { const r = await api('/api/login', { method: 'POST', json: { ...Object.fromEntries(new FormData(e.target)), device: 'Web admin' } });
         token = r.token; localStorage.setItem('hangar.token', token); await load(); if (me.user.mustChangePassword) page = 'account'; render(); }
-      catch (err) { $('#loginErr').textContent = err.message; }
+      catch (err) {
+        if (err.errors?.code && !$('#login [name=code]')) {
+          $('#loginErr').insertAdjacentHTML('beforebegin', '<label>Code from your authenticator app<input name="code" inputmode="numeric" autocomplete="one-time-code" required><span class="dim">Or one of your backup codes</span></label>');
+          $('#login [name=code]').focus(); $('#loginErr').textContent = '';
+        } else $('#loginErr').textContent = err.message;
+      }
     };
     return;
   }

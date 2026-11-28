@@ -7,6 +7,7 @@ export class LoginDto {
   @Allow() email?: unknown;
   @Allow() password?: unknown;
   @Allow() device?: unknown;
+  @Allow() code?: unknown;
 }
 
 export class UpdateMeDto {
