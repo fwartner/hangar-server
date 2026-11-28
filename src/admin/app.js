@@ -345,7 +345,7 @@ async function deliveryPage(id) {
     };
   };
   return `<a class="back" href="#/deliveries">‹ Deliveries</a>
-    <div class="bar"><div style="flex:1;min-width:0"><h1>${esc(d.title)}</h1><p class="dim" style="margin:4px 0 0">${name('projects', d.projectId)}, ${statusText(d)}${d.recipients.length ? `, for ${esc(d.recipients.join(', '))}` : ''}</p></div>
+    <div class="bar"><div style="flex:1;min-width:0"><h1>${esc(d.title)}</h1><p class="dim" style="margin:4px 0 0">${name('projects', d.projectId)}, ${statusText(d)}${d.recipients.length ? `, for ${esc(d.recipients.join(', '))}` : ''}${d.sentAt ? (d.openedAt ? `, opened ${when(d.openedAt)}` : `, not opened yet${d.remindedAt ? `, reminded ${day(d.remindedAt)}` : ''}`) : ''}</p></div>
       <button class="btn" data-copy="${esc(d.url)}">Copy client link</button>
       ${edit ? `<button class="btn" data-newversion="${esc(d.id)}">New version</button><button class="btn" data-editdelivery="${esc(d.id)}">Settings</button>
       <button class="btn primary" data-senddelivery="${esc(d.id)}">${d.sentAt ? 'Send again' : 'Send to client'}</button><button class="btn ghost danger" data-deldelivery="${esc(d.id)}">Delete</button>` : ''}</div>
@@ -371,7 +371,9 @@ function deliveryDialog(title, d, projectId, withSettings, withClips, submit) {
       <label class="full">Client emails<input name="recipients" value="${esc((d?.recipients || []).join(', '))}" placeholder="jana@client.de, ops@client.de"></label>
       <label>Password (optional)<input name="password" type="password" autocomplete="new-password" placeholder="${d?.hasPassword ? 'Unchanged' : ''}"></label>
       <label>Expires after (days)<input name="expiresDays" type="number" min="0" value="" placeholder="${d?.expiresAt ? 'Unchanged' : 'Never'}"></label>
-      <label class="check full"><input type="checkbox" name="download" ${d ? (d.download ? 'checked' : '') : 'checked'}> Clients may download the originals</label>` : ''}
+      <label>Downloads<select name="dl">${[['always', 'Clients may download'], ['approval', 'After approval'], ['never', 'Watch only']].map(([k, l]) => `<option value="${k}" ${k === (d ? (!d.download ? 'never' : d.downloadAfterApproval ? 'approval' : 'always') : 'always') ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label>Remind if unopened<select name="remindDays">${[['', 'Never'], ['3', 'After 3 days'], ['7', 'After 7 days']].map(([k, l]) => `<option value="${k}" ${String(d?.remindDays ?? '') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="check full"><input type="checkbox" name="watermark" ${d?.watermark ? 'checked' : ''}> Show the client's name and date over the video until they approve</label>` : ''}
     ${withClips ? `<div class="full"><label style="margin-bottom:6px">Clips</label><div id="dlvClips" style="max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px 12px">${clipPicker(projectId, picked)}</div></div>
       <label class="full">Note on this version (optional)<input name="note" placeholder="Shorter opener, new music"></label>` : ''}
   </div><p class="err" id="dlgErr"></p><div class="actions"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">${esc(submit)}</button></div>`;
@@ -380,7 +382,8 @@ function deliveryDialog(title, d, projectId, withSettings, withClips, submit) {
   return new Promise((done) => { dlg.onclose = () => {
     if (dlg.returnValue !== 'ok') return done(null);
     const fd = new FormData(f), out = Object.fromEntries(fd);
-    out.assetIds = fd.getAll('clip'); out.download = fd.get('download') === 'on';
+    out.assetIds = fd.getAll('clip'); out.download = fd.get('dl') !== 'never'; out.downloadAfterApproval = fd.get('dl') === 'approval';
+    out.watermark = fd.get('watermark') === 'on'; out.remindDays = fd.get('remindDays') ? Number(fd.get('remindDays')) : null;
     done(out);
   }; });
 }
@@ -401,7 +404,7 @@ document.addEventListener('click', async (e) => {
       delete b.dataset.newdelivery; presetClips = []; presetProject = null;
       if (!v) return;
       const out = await api('/api/deliveries', { method: 'POST', json: { projectId: v.projectId, title: v.title, message: v.message, recipients: v.recipients,
-        password: v.password || undefined, expiresDays: v.expiresDays ? Number(v.expiresDays) : undefined, download: v.download, assetIds: v.assetIds, note: v.note } });
+        password: v.password || undefined, expiresDays: v.expiresDays ? Number(v.expiresDays) : undefined, download: v.download, downloadAfterApproval: v.downloadAfterApproval, watermark: v.watermark, remindDays: v.remindDays, assetIds: v.assetIds, note: v.note } });
       return go('deliveries/' + out.id);
     }
     if (d.newversion) {
@@ -415,7 +418,7 @@ document.addEventListener('click', async (e) => {
       const cur = await api('/api/deliveries/' + d.editdelivery);
       const v = await deliveryDialog('Delivery settings', cur, cur.projectId, true, false, 'Save');
       if (!v) return;
-      await api('/api/deliveries/' + cur.id, { method: 'PATCH', json: { title: v.title, message: v.message, recipients: v.recipients, download: v.download,
+      await api('/api/deliveries/' + cur.id, { method: 'PATCH', json: { title: v.title, message: v.message, recipients: v.recipients, download: v.download, downloadAfterApproval: v.downloadAfterApproval, watermark: v.watermark, remindDays: v.remindDays,
         ...(v.password ? { password: v.password } : {}), ...(v.expiresDays !== '' ? { expiresDays: Number(v.expiresDays) } : {}) } });
       return render();
     }

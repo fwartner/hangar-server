@@ -13,7 +13,7 @@ import { SettingsService } from '../settings/settings.service';
 
 class DeliveryDto {
   @Allow() projectId?: unknown; @Allow() title?: unknown; @Allow() message?: unknown; @Allow() recipients?: unknown; @Allow() password?: unknown;
-  @Allow() expiresDays?: unknown; @Allow() download?: unknown; @Allow() assetIds?: unknown; @Allow() note?: unknown;
+  @Allow() expiresDays?: unknown; @Allow() download?: unknown; @Allow() downloadAfterApproval?: unknown; @Allow() watermark?: unknown; @Allow() remindDays?: unknown; @Allow() assetIds?: unknown; @Allow() note?: unknown;
 }
 class NoteDto { @Allow() versionId?: unknown; @Allow() assetId?: unknown; @Allow() body?: unknown; @Allow() timecode?: unknown; }
 
@@ -28,7 +28,8 @@ export class DeliveriesController {
   private url = (d: Delivery) => `${this.settings.get('workspace.publicUrl')}/d/${d.token}`;
 
   json(d: Full) {
-    return { id: d.id, projectId: d.projectId, title: d.title, message: d.message, url: this.url(d), hasPassword: !!d.pass, download: d.download,
+    return { id: d.id, projectId: d.projectId, title: d.title, message: d.message, url: this.url(d), hasPassword: !!d.pass, download: d.download, downloadAfterApproval: d.downloadAfterApproval, watermark: d.watermark,
+      remindDays: d.remindDays, openedAt: d.openedAt?.toISOString() ?? null, remindedAt: d.remindedAt?.toISOString() ?? null,
       expiresAt: d.expiresAt?.toISOString() ?? null, recipients: d.recipients as string[], status: d.status, sentAt: d.sentAt?.toISOString() ?? null,
       createdAt: d.createdAt.toISOString(), createdBy: d.createdById,
       versions: [...d.versions].sort((a, b) => a.number - b.number).map((v) => ({ id: v.id, number: v.number, note: v.note, assetIds: v.assetIds as string[],
@@ -67,6 +68,8 @@ export class DeliveriesController {
     if (recipients?.some((r) => !EMAIL.test(r))) throw fail(400, 'Check the email addresses');
     const days = b.expiresDays === undefined ? undefined : b.expiresDays === null || b.expiresDays === '' ? 0 : Number(b.expiresDays);
     if (days !== undefined && (!Number.isInteger(days) || days < 0 || days > 3650)) throw fail(400, 'Expiry must be 0 to 3650 days');
+    const remind = b.remindDays === undefined ? undefined : b.remindDays === null || b.remindDays === '' || b.remindDays === 0 ? null : Number(b.remindDays);
+    if (remind != null && (!Number.isInteger(remind) || remind < 1 || remind > 60)) throw fail(400, 'Reminders go out after 1 to 60 days');
     const min = this.settings.get('security.passwordMinLength');
     if (typeof b.password === 'string' && b.password && b.password.length < min) throw fail(400, `Passwords need at least ${min} characters`);
     return {
@@ -74,6 +77,8 @@ export class DeliveriesController {
       pass: b.password === undefined ? undefined : b.password ? hashPassword(String(b.password)) : null,
       expiresAt: days === undefined ? undefined : days ? new Date(Date.now() + days * 86_400_000) : null,
       download: typeof b.download === 'boolean' ? b.download : undefined,
+      downloadAfterApproval: typeof b.downloadAfterApproval === 'boolean' ? b.downloadAfterApproval : undefined,
+      watermark: typeof b.watermark === 'boolean' ? b.watermark : undefined, remindDays: remind,
     };
   }
 
@@ -101,6 +106,7 @@ export class DeliveriesController {
     const defaultDays = this.settings.get('shares.expiryDays');
     const d = await this.db.delivery.create({ data: { projectId: p.id, title: s.title, message: s.message ?? '', recipients: s.recipients ?? [],
       pass: s.pass ?? null, download: s.download ?? this.settings.get('shares.allowDownloads'),
+      downloadAfterApproval: s.downloadAfterApproval ?? false, watermark: s.watermark ?? false, remindDays: s.remindDays ?? null,
       expiresAt: s.expiresAt !== undefined ? s.expiresAt : defaultDays ? new Date(Date.now() + defaultDays * 86_400_000) : null,
       token: randomBytes(18).toString('base64url'), createdById: user.id,
       versions: { create: { number: 1, note: str(b.note, 2000) ?? '', assetIds } } }, include: { versions: { include: { notes: true } } } });

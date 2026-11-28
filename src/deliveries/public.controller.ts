@@ -1,10 +1,11 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Req, Res } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { Request, Response } from 'express';
-import { createHmac, randomUUID } from 'node:crypto';
+import { createHmac, randomInt, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { Public } from '../auth/auth.guard';
-import { checkPassword } from '../auth/passwords';
+import { checkPassword, hashPassword } from '../auth/passwords';
+import { EmailService } from '../email/email.service';
 import { sendFile } from '../common/send-file';
 import { fail, str } from '../common/util';
 import { config } from '../config';
@@ -14,7 +15,8 @@ import { DbService } from '../prisma/db.service';
 import { type Brand, esc, html, mark, page } from '../shares/public.controller';
 import { SettingsService } from '../settings/settings.service';
 
-const CSS = `.dl{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:28px;align-items:start}
+const CSS = `.file{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px}.file span{display:flex;flex-direction:column;min-width:0}.file b{font-weight:500;overflow-wrap:anywhere}.file small{font-size:12px;color:var(--dim)}
+.dl{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:28px;align-items:start}
 .tabs{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 20px}.tabs a{padding:6px 12px;border-radius:8px;text-decoration:none;color:var(--body);font-size:14px;background:var(--fill)}
 .tabs a[aria-current=true]{background:var(--accent);color:var(--on);font-weight:600}
 .player video{width:100%;aspect-ratio:16/9;background:#000;border-radius:8px;display:block;border:1px solid var(--line)}
@@ -33,7 +35,13 @@ textarea{font:inherit;min-height:80px;padding:10px 12px;border-radius:7px;border
 @Public() @Controller('d')
 export class PublicDeliveryController {
   private secret?: Promise<string>;
-  constructor(private readonly db: DbService, private readonly settings: SettingsService, private readonly events: EventEmitter2) {}
+  constructor(private readonly db: DbService, private readonly settings: SettingsService, private readonly events: EventEmitter2, private readonly email: EmailService) {}
+
+  /** Originals unlock when downloads are on and, if the team asked for it, the newest version is approved. */
+  private downloadsOpen(d: { download: boolean; downloadAfterApproval: boolean; versions: { number: number; decision: string | null }[] }) {
+    const newest = d.versions.reduce((a, v) => (v.number > a.number ? v : a), d.versions[0]);
+    return d.download && this.settings.get('shares.allowDownloads') && (!d.downloadAfterApproval || newest?.decision === 'approved');
+  }
 
   private brand = (): Brand => ({ name: this.settings.get('workspace.name'), accent: this.settings.get('workspace.accentColor'),
     address: this.settings.get('workspace.businessAddress'), logo: this.settings.get('workspace.logo') });
@@ -63,12 +71,18 @@ export class PublicDeliveryController {
       return html(res, 404, page(this.brand(), 'Link not available', `<main><h1>Link not available</h1><p class="meta">${esc(e.message)}. Ask the person who sent it for a new one.</p></main>`));
     }
     const { d, unlocked } = loaded, b = this.brand();
-    if (!unlocked) return html(res, 401, page(b, d.title, `<main class="lock"><form method="post" action="/d/${esc(d.token)}"><span class="who">${mark(b)}${esc(b.name)}</span>
-      <div style="display:flex;flex-direction:column;gap:8px"><h1>${esc(d.title)}</h1><p>Enter the password from your email or from ${esc(b.name)}.</p></div>
-      <label>Password<input type="password" name="password" required autofocus autocomplete="current-password"></label><button>Open</button></form></main>`, { bare: true }));
+    if (!unlocked) {
+      const sent = req.query.code === 'sent', canMail = this.email.configured() && (d.recipients as string[]).length > 0;
+      return html(res, 401, page(b, d.title, `<main class="lock" style="flex-direction:column;gap:16px"><form method="post" action="/d/${esc(d.token)}"><span class="who">${mark(b)}${esc(b.name)}</span>
+      <div style="display:flex;flex-direction:column;gap:8px"><h1>${esc(d.title)}</h1><p>${sent ? 'If your address got this delivery, a six-digit code is on its way. It works for 15 minutes.' : `Enter the password from your email or from ${esc(b.name)}.`}</p></div>
+      ${sent ? '<label>Code from the email<input name="code" required autofocus inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}"></label>' : '<label>Password<input type="password" name="password" required autofocus autocomplete="current-password"></label>'}<button>Open</button></form>
+      ${canMail && !sent ? `<form method="post" action="/d/${esc(d.token)}/code" style="background:none;border:0;padding:0 32px;gap:10px"><label>No password? Get a one-time code by email<input type="email" name="email" required autocomplete="email" placeholder="you@company.com"></label><button style="background:var(--fill);color:var(--text);border:1px solid var(--line)">Email me a code</button></form>` : ''}</main>`, { bare: true }));
+    }
+    if (!d.openedAt) await this.db.delivery.update({ where: { id: d.id }, data: { openedAt: new Date() } });
     const ids = [...new Set(d.versions.flatMap((v) => v.assetIds as string[]))];
-    const assets = await this.db.asset.findMany({ where: { id: { in: ids } }, select: { id: true, fileName: true, duration: true, hasProxy: true, hasPoster: true } });
-    const state = { token: d.token, title: d.title, download: d.download, assets,
+    const assets = await this.db.asset.findMany({ where: { id: { in: ids } }, select: { id: true, fileName: true, duration: true, hasProxy: true, hasPoster: true, size: true } });
+    const state = { token: d.token, title: d.title, download: d.download, downloadsOpen: this.downloadsOpen(d), afterApproval: d.download && d.downloadAfterApproval, watermark: d.watermark,
+      assets: assets.map((a) => ({ ...a, size: Number(a.size) })),
       versions: d.versions.map((v) => ({ id: v.id, number: v.number, note: v.note, assetIds: v.assetIds, decision: v.decision, decidedBy: v.decidedBy,
         decisionNote: v.decisionNote, decidedAt: v.decidedAt, notes: v.notes.map((n) => ({ id: n.id, assetId: n.assetId, author: n.authorName, team: !!n.authorId, body: n.body, timecode: n.timecode, at: n.createdAt })) })) };
     const json = JSON.stringify(state).replace(/</g, '\\u003c');
@@ -79,9 +93,25 @@ export class PublicDeliveryController {
   @Post(':token') @HttpCode(303)
   async unlock(@Param('token') token: string, @Body() b: { password?: unknown }, @Req() req: Request, @Res() res: Response) {
     const { d } = await this.load(req, token);
-    if (d.pass && checkPassword(String(b?.password ?? ''), d.pass)) {
+    const code = String((b as { code?: unknown })?.code ?? '');
+    const byCode = !!code && !!d.codeHash && !!d.codeUntil && d.codeUntil > new Date() && checkPassword(code, d.codeHash);
+    if (byCode) await this.db.delivery.update({ where: { id: d.id }, data: { codeHash: null, codeUntil: null } });
+    if (d.pass && (byCode || checkPassword(String(b?.password ?? ''), d.pass))) {
       res.writeHead(303, { location: `/d/${d.token}`, 'set-cookie': `hd_${d.token}=${await this.sig(d.token)}; Path=/d/${d.token}; HttpOnly; SameSite=Lax; Max-Age=604800` }).end();
     } else res.writeHead(303, { location: `/d/${d.token}` }).end();
+  }
+
+  /** Emails a one-time code to a recipient of this delivery. Same answer for any address, so it can't be used to guess who got it. */
+  @Post(':token/code') @HttpCode(303)
+  async code(@Param('token') token: string, @Body() b: { email?: unknown }, @Req() req: Request, @Res() res: Response) {
+    const { d } = await this.load(req, token);
+    const to = String(b?.email ?? '').trim().toLowerCase(), recent = d.codeUntil && +d.codeUntil - Date.now() > 14 * 60_000;
+    if (d.pass && !recent && (d.recipients as string[]).includes(to) && this.email.configured()) {
+      const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+      await this.db.delivery.update({ where: { id: d.id }, data: { codeHash: hashPassword(code), codeUntil: new Date(Date.now() + 15 * 60_000) } });
+      await this.email.send(to, 'code', { title: d.title, code }).catch((e) => console.warn('code not sent:', e?.message ?? e));
+    }
+    res.writeHead(303, { location: `/d/${d.token}?code=sent` }).end();
   }
 
   @Get(':token/a/:id/:file')
@@ -90,7 +120,7 @@ export class PublicDeliveryController {
     if (!d.versions.some((v) => (v.assetIds as string[]).includes(id))) throw fail(404, 'Not in this delivery');
     if (f === 'poster.jpg') return sendFile(req, res, posterPath(config, id), { cache: true });
     if (f === 'proxy.mp4') return sendFile(req, res, proxyPath(config, id));
-    if (f === 'original' && d.download && this.settings.get('shares.allowDownloads')) {
+    if (f === 'original' && this.downloadsOpen(d)) {
       const a = await this.db.asset.findUnique({ where: { id } });
       if (a) return sendFile(req, res, join(config.library, a.relPath), { download: a.fileName });
     }
@@ -133,6 +163,8 @@ const CLIENT = `(() => {
 const S = JSON.parse(document.getElementById('state').textContent), app = document.getElementById('app');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const clock = (s) => { s = Math.max(0, s || 0); const m = Math.floor(s / 60); return m + ':' + String(Math.floor(s % 60)).padStart(2, '0'); };
+const size = (n) => { if (!n) return ''; const u = ['B', 'KB', 'MB', 'GB', 'TB']; const i = Math.min(4, Math.floor(Math.log(n) / Math.log(1024))); return (n / 1024 ** i).toFixed(i > 1 ? 1 : 0) + ' ' + u[i]; };
+const STATE = { approved: 'approved', changes: 'changes requested' };
 let vi = S.versions.length - 1, ai = 0, name = localStorage.getItem('hangar.reviewer') || '';
 const A = (id) => S.assets.find((a) => a.id === id) || { id, fileName: 'Clip' };
 const base = '/d/' + S.token;
@@ -146,13 +178,14 @@ function askName() { if (name) return name; const n = (prompt('Your name, so the
 function draw() {
   const v = S.versions[vi], ids = v.assetIds, a = A(ids[Math.min(ai, ids.length - 1)]), latest = vi === S.versions.length - 1;
   const notes = v.notes.filter((n) => n.assetId === a.id);
-  app.innerHTML = (S.versions.length > 1 ? '<nav class="tabs" aria-label="Versions">' + S.versions.map((x, i) => '<a href="#" data-v="' + i + '" aria-current="' + (i === vi) + '">Version ' + x.number + (x.decision === 'approved' ? ', approved' : '') + '</a>').join('') + '</nav>' : '')
-    + '<div class="dl"><section><div class="player">' + (a.hasProxy ? '<video id="v" controls playsinline preload="metadata" src="' + base + '/a/' + a.id + '/proxy.mp4"' + (a.hasPoster ? ' poster="' + base + '/a/' + a.id + '/poster.jpg"' : '') + '></video>' : '<p class="meta">This clip is still being prepared.</p>') + '</div>'
-    + '<div class="row" style="justify-content:space-between;margin-top:10px"><b>' + esc(a.fileName) + '</b>' + (S.download ? '<a href="' + base + '/a/' + a.id + '/original" download>Download</a>' : '') + '</div>'
+  app.innerHTML = (S.versions.length > 1 ? '<nav class="tabs" aria-label="Versions">' + S.versions.map((x, i) => '<a href="#" data-v="' + i + '" aria-current="' + (i === vi) + '">Version ' + x.number + (STATE[x.decision] ? ', ' + STATE[x.decision] : i === S.versions.length - 1 ? ', waiting for you' : '') + '</a>').join('') + '</nav>' : '')
+    + '<div class="dl"><section><div class="player" style="position:relative">' + (S.watermark && S.versions[S.versions.length - 1].decision !== 'approved' ? '<span class="wm" style="z-index:1">' + esc(name || 'Preview') + ' · ' + new Date().toLocaleDateString() + '</span>' : '') + (a.hasProxy ? '<video id="v" controls playsinline preload="metadata" src="' + base + '/a/' + a.id + '/proxy.mp4"' + (a.hasPoster ? ' poster="' + base + '/a/' + a.id + '/poster.jpg"' : '') + '></video>' : '<p class="meta">This clip is still being prepared.</p>') + '</div>'
+    + '<div class="row" style="justify-content:space-between;margin-top:10px"><b>' + esc(a.fileName) + '</b>' + (S.downloadsOpen ? '<a href="' + base + '/a/' + a.id + '/original" download>Download</a>' : '') + '</div>'
     + (ids.length > 1 ? '<div class="clips">' + ids.map((id, i) => '<a href="#" data-a="' + i + '" aria-current="' + (id === a.id) + '"><img alt="" src="' + base + '/a/' + id + '/poster.jpg">' + esc(A(id).fileName) + '</a>').join('') + '</div>' : '')
     + (v.note ? '<p class="msg" style="margin-top:16px">' + esc(v.note) + '</p>' : '') + '</section>'
     + '<aside class="side">' + (v.decision ? '<div class="decided ' + v.decision + '">' + (v.decision === 'approved' ? 'Approved' : 'Changes requested') + ' by ' + esc(v.decidedBy) + (v.decisionNote ? ': ' + esc(v.decisionNote) : '') + '</div>'
       : latest ? '<div class="box"><h2>Your decision on version ' + v.number + '</h2><textarea id="dnote" placeholder="Optional note for the team"></textarea><div class="row"><button id="approve">Approve</button><button class="ghost" id="changes">Request changes</button></div><p class="meta" id="derr" style="margin:0"></p></div>' : '')
+    + (S.download ? '<div class="box"><h2>Files</h2>' + ids.map((id) => '<div class="file"><span><b>' + esc(A(id).fileName) + '</b><small class="n">' + size(A(id).size) + '</small></span>' + (S.downloadsOpen ? '<a href="' + base + '/a/' + id + '/original" download>Download</a>' : '<span class="meta" style="margin:0">After approval</span>') + '</div>').join('') + (S.afterApproval && !S.downloadsOpen ? '<p class="meta" style="margin:0">Downloads unlock when you approve the newest version.</p>' : '') + '</div>' : '')
     + '<div class="box"><h2>Notes on this clip</h2>' + (notes.length ? notes.map((n) => '<div class="note"><b>' + esc(n.author) + '</b>' + (n.team ? ' <span class="team">team</span>' : '') + (n.timecode != null ? ' <button class="tc" data-seek="' + n.timecode + '">' + clock(n.timecode) + '</button>' : '') + '<div>' + esc(n.body) + '</div></div>').join('') : '<p class="meta" style="margin:0">Pause where something should change and leave a note.</p>')
     + '<form id="nf" style="display:flex;flex-direction:column;gap:8px"><textarea name="body" placeholder="Your note" required></textarea><label style="flex-direction:row;align-items:center;gap:8px;font-weight:400"><input type="checkbox" name="at" checked style="height:auto"> At <span id="now">0:00</span></label><button>Add note</button><p class="meta" id="nerr" style="margin:0"></p></form></div></aside></div>';
   const vid = document.getElementById('v');

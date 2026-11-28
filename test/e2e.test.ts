@@ -444,6 +444,22 @@ test('deliveries: versions, client page with password, notes, approval, team rep
   assert.equal((await (await api('/api/deliveries/' + d.id)).json()).status, 'approved');
   assert.equal((await api(`/api/deliveries/${d.id}/send`, { method: 'POST' })).status, 200);
 
+  // Downloads that unlock with approval; the page remembers it was opened; one-time codes answer the same for any address.
+  team = await (await api('/api/deliveries/' + d.id, { method: 'PATCH', json: { download: true, downloadAfterApproval: true, watermark: true, remindDays: 3 } })).json();
+  assert.equal(team.downloadAfterApproval, true);
+  assert.equal(team.remindDays, 3);
+  assert.ok(team.openedAt, 'the client page was opened');
+  assert.equal((await fetch(base + path + `/a/${clip.id}/original`, { headers: { cookie } })).status, 200, 'newest version is approved');
+  await api(`/api/deliveries/${d.id}/versions`, { method: 'POST', json: { assetIds: [clip.id], note: 'Colour pass' } });
+  assert.equal((await fetch(base + path + `/a/${clip.id}/original`, { headers: { cookie } })).status, 403, 'version 3 is not approved yet');
+  assert.match(await (await fetch(base + path, { headers: { cookie } })).text(), /"downloadsOpen":false/);
+  assert.equal((await api('/api/deliveries/' + d.id, { method: 'PATCH', json: { remindDays: 99 } })).status, 400);
+  r = await fetch(base + path + '/code', { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'email=someone%40else.com' });
+  assert.equal(r.status, 303);
+  assert.match(r.headers.get('location')!, /\?code=sent$/);
+  r = await fetch(base + path, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'code=123456' });
+  assert.ok(!r.headers.get('set-cookie'), 'a code that was never sent opens nothing');
+
   const feed = (await (await api('/api/activity')).json()).items;
   assert.ok(feed.some((i: any) => i.kind === 'delivery.decision' && i.text === 'Jana Peters approved Elbe reel, cut 1' && i.link === `#/deliveries/${d.id}`));
   assert.ok(feed.some((i: any) => i.kind === 'delivery.note' && i.text.includes('Jana Peters left a note')));
