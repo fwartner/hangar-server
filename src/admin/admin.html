@@ -75,6 +75,7 @@ dialog::backdrop{background:rgba(0,0,0,.55)}dialog h2{margin:0 0 18px}.actions{d
 .stat b{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em}.stat span{font-size:12px;color:var(--dim)}
 .rows{display:flex;flex-direction:column;margin-bottom:24px}.rows>div{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--row);flex-wrap:wrap}
 .rows .grow{flex:1;min-width:200px;display:flex;flex-direction:column;gap:2px}.rows .ok{font-size:13px;font-weight:500;color:var(--ok)}
+td .ok{font-size:13px;font-weight:500;color:var(--ok)}
 .login-page{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:48px 16px}
 .login{width:100%;max-width:360px;display:flex;flex-direction:column;gap:18px}.login .head{display:flex;flex-direction:column;gap:6px}.login .head p{margin:0;color:var(--dim)}
 .login .btn{height:40px;font-size:14px}.login .foot{margin:0;padding-top:18px;border-top:1px solid var(--line);font-size:13px;color:var(--dim);line-height:1.5}
@@ -333,24 +334,47 @@ const pages = {
   async settings() {
     settingsData = await api('/api/admin/settings');
     const g = settingsData.groups.find((x) => x.id === sgroup) || settingsData.groups[0]; sgroup = g.id;
+    const log = g.id === 'email' ? await api('/api/admin/email-log').catch(() => null) : null;
     const extra = g.id === 'email' ? testMail : g.id === 'storage' ? checksHtml((await api('/api/setup')).checks) : '';
     return `<div class="split">
       <aside><h1 style="margin-bottom:16px">Settings</h1><div class="side" role="list">${settingsData.groups.map((x) => `<button data-sgroup="${x.id}" ${x.id === g.id ? 'aria-current="page"' : ''}>${esc(x.label)}</button>`).join('')}</div>
       ${health.needsSetup ? '<button class="btn" id="wizResume" style="margin-top:16px">Continue setup</button>' : ''}</aside>
       <section style="padding-top:4px"><h2 style="font-size:22px;margin-bottom:24px">${esc(g.label)}</h2>${extra}<form id="settingsForm" class="grid">${g.settings.map(field).join('')}
-      <div class="full" style="display:flex;align-items:center;gap:12px;padding-top:4px"><button class="btn primary" style="height:40px;padding:0 20px">Save</button> <span class="dim" id="settingsMsg" style="font-size:13px"></span></div></form></section></div>`;
+      <div class="full" style="display:flex;align-items:center;gap:12px;padding-top:4px"><button class="btn primary" style="height:40px;padding:0 20px">Save</button> <span class="dim" id="settingsMsg" style="font-size:13px"></span></div></form>${log ? emailLog(log) : ''}</section></div>`;
   },
   async server() {
-    const s = await api('/api/status');
+    const [s, m, tk] = await Promise.all([api('/api/status'), api('/api/mcp').catch(() => null), api('/api/me/tokens').catch(() => [])]);
+    const busy = s.queue.waiting + s.queue.running;
+    clearTimeout(serverPoll); if (busy) serverPoll = setTimeout(() => { if (page === 'server') render(); }, 4000);
+    const STATE = { waiting: 'Waiting', running: 'Importing', done: 'Done', failed: 'Failed' };
     return `<div class="bar"><h1>Server</h1></div><div class="stat">
-      <div><b>${s.queue.waiting + s.queue.running}</b><span>Importing</span></div><div><b>${s.queue.done}</b><span>Imported</span></div>
+      <div><b>${busy}</b><span>Importing</span></div><div><b>${s.queue.done}</b><span>Imported</span></div>
       <div><b class="${s.queue.failed ? 'bad' : ''}">${s.queue.failed}</b><span>Failed</span></div><div><b>${bytes(s.storage.library)}</b><span>Library</span></div>
       <div><b>${bytes(s.storage.cache)}</b><span>Proxies</span></div><div><b>${bytes(s.storage.free)}</b><span>Free</span></div></div>
-      <h2 style="margin-bottom:4px">Import queue</h2><div class="wrap"><table style="min-width:620px"><tr><th class="r">Job</th><th>File</th><th>Status</th><th>Updated</th></tr>${s.recent.map((j) => `<tr><td class="n r dim">${j.id}</td>
-        <td style="font-weight:500">${esc(j.path.split('/').pop())}</td><td><span class="${j.status === 'failed' ? 'bad' : j.status === 'done' ? '' : 'dim'}">${cap(j.status)}</span>${j.error ? `<div class="sub">${esc(j.error)}</div>` : ''}</td>
-        <td class="n" style="font-size:13px;color:var(--body);white-space:nowrap">${when(j.updated)}</td></tr>`).join('') || '<tr><td colspan="4" class="dim">Nothing imported yet.</td></tr>'}</table></div>`;
+      <div class="bar" style="margin:0 0 4px"><h2 style="margin:0">Import queue</h2>${busy ? '<span class="dim" style="font-size:13px">Updates by itself while files import</span>' : ''}<span style="flex:1"></span>
+        ${isAdmin() && s.queue.failed ? '<button class="btn" id="retryAll">Retry failed</button>' : ''}${isAdmin() && (s.queue.done || s.queue.failed) ? ' <button class="btn" id="clearJobs">Clear finished</button>' : ''}</div>
+      <div class="wrap"><table style="min-width:620px"><tr><th class="r">Job</th><th>File</th><th>Status</th><th>Updated</th><th></th></tr>${s.recent.map((j) => `<tr><td class="n r dim">${j.id}</td>
+        <td style="font-weight:500">${esc(j.path.split('/').pop())}</td><td><span class="${j.status === 'failed' ? 'bad' : j.status === 'done' ? 'ok' : 'dim'}">${STATE[j.status] || cap(j.status)}</span>${j.error ? `<div class="sub">${esc(j.error)}</div>` : ''}</td>
+        <td class="n" style="font-size:13px;color:var(--body);white-space:nowrap">${when(j.updated)}</td><td class="act">${isAdmin() && j.status === 'failed' ? `<button class="btn" data-retryjob="${j.id}">Retry</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="dim">Nothing imported yet.</td></tr>'}</table></div>
+      ${m ? mcpSection(m, tk) : ''}`;
+  },
   },
 };
+
+const MAIL = { test: 'Test email', invite: 'Invitation', share: 'Share link', deleted: 'Footage deleted', failed: 'Import failed', mention: 'Mention', delivery: 'Delivery ready', decision: 'Approval or changes', task: 'Task assigned', callsheet: 'Call sheet', reminder: 'Delivery reminder', code: 'Sign-in code', digest: 'Daily digest' };
+const emailLog = (log) => `<h2 style="margin:40px 0 4px">Recently sent</h2><p class="lede" style="margin:4px 0 12px">The last ${log.length} emails. Kept for 90 days.</p><div class="wrap"><table style="min-width:620px"><tr><th>Sent</th><th>To</th><th>Message</th><th>Status</th></tr>
+  ${log.map((l) => `<tr><td class="n" style="font-size:13px;white-space:nowrap;color:var(--body)">${when(l.at)}</td><td>${esc(l.to)}</td><td>${esc(l.subject)}<div class="sub">${esc(MAIL[l.template] || l.template)}</div></td>
+    <td>${l.status === 'sent' ? '<span class="ok">Sent</span>' : `<span class="bad">Failed</span><div class="sub">${esc(l.error || '')}</div>`}</td></tr>`).join('') || '<tr><td colspan="4" class="dim">Nothing sent yet.</td></tr>'}</table></div>`;
+let serverPoll;
+/** AI assistants: the address to paste into an MCP client, the tools, and the person's own tokens. */
+function mcpSection(m, tk) {
+  return `<h2 style="margin:40px 0 4px">AI assistants (MCP)</h2><p class="lede" style="margin:4px 0 16px;max-width:680px">Connect Claude or another MCP client to Hangar. Assistants act with the rights of the person whose token they use, and every call is in the audit log.</p>
+    ${m.enabled ? '' : `<p class="note">MCP is off. ${isAdmin() ? 'Turn it on under Settings, Integrations.' : 'Ask an admin to turn it on.'}</p>`}
+    ${m.url ? `<div style="display:flex;gap:8px;align-items:center;max-width:680px;margin-bottom:20px"><input readonly value="${esc(m.url)}" aria-label="Server address for MCP clients" style="flex:1" id="mcpUrl"><button class="btn" data-copy="#mcpUrl">Copy</button></div>` : ''}
+    <h3 style="margin:0 0 8px">Your tokens</h3><div class="rows" style="max-width:680px;margin-bottom:12px">${tk.map((t) => `<div><span class="grow"><span style="font-weight:500">${esc(t.name)}</span><span class="sub">Created ${day(t.createdAt)}, ${t.lastUsedAt ? 'last used ' + when(t.lastUsedAt) : 'not used yet'}</span></span><button class="btn danger" data-revoke="${esc(t.id)}">Revoke</button></div>`).join('') || '<div class="dim">No tokens yet.</div>'}</div>
+    <button class="btn" id="newToken">New token</button>
+    <details style="margin-top:24px;max-width:680px"><summary style="cursor:pointer;font-weight:600">${m.tools.length} tools assistants may use</summary><div class="rows">${m.tools.map((t) => `<div><span class="grow"><code>${esc(t.name)}</code><span class="sub">${esc(t.description)}</span></span></div>`).join('')}</div></details>`;
+}
 
 async function render() {
   const app = $('#app');
@@ -466,6 +490,16 @@ document.addEventListener('click', (e) => {
   if (d.purge) return confirmDel('these files permanently from the server') && act(() => api('/api/trash/' + d.purge, { method: 'DELETE' }));
   if (d.deluser) return confirmDel('this user') && act(() => api('/api/users/' + d.deluser, { method: 'DELETE' }));
   if (d.device) return act(() => api('/api/devices/' + d.device, { method: 'DELETE' }));
+  if (d.revoke) return confirm('Revoke this token? Assistants using it lose access at once.') && act(() => api('/api/devices/' + d.revoke, { method: 'DELETE' }));
+  if (d.copy) { const el = $(d.copy); navigator.clipboard.writeText(el.value).then(() => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1500); }); return; }
+  if (d.retryjob) return act(() => api(`/api/admin/jobs/${d.retryjob}/retry`, { method: 'POST' }));
+  if (b.id === 'retryAll') return act(() => api('/api/admin/jobs/retry', { method: 'POST' }));
+  if (b.id === 'clearJobs') return act(() => api('/api/admin/jobs', { method: 'DELETE' }));
+  if (b.id === 'newToken') return form('New token for an AI assistant', [{ key: 'name', label: 'Name', value: 'Claude Desktop', required: true, full: true }], 'Create').then((v) => v && api('/api/me/tokens', { method: 'POST', json: v }).then((t) => {
+    $('#dlgForm').innerHTML = `<h2>Token for ${esc(t.name)}</h2><p class="lede">Copy it now. Hangar shows it only once. Paste it into the MCP client as a bearer token (Authorization: Bearer …).</p>
+      <div style="display:flex;gap:8px"><input readonly id="newTok" value="${esc(t.token)}" style="flex:1"><button type="button" class="btn" data-copy="#newTok">Copy</button></div><div class="actions"><button class="btn primary" value="ok">Done</button></div>`;
+    $('#dlg').onclose = () => render(); $('#dlg').showModal();
+  }, (err) => alert(err.message)));
 });
 document.addEventListener('change', (e) => {
   const d = e.target.dataset;

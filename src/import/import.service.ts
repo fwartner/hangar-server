@@ -1,10 +1,12 @@
-import { Injectable, Module, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
+import { Controller, Delete, HttpCode, Injectable, Module, Param, Post, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { execFile } from 'node:child_process';
 import { copyFile, mkdir, readdir, rmdir, stat, unlink } from 'node:fs/promises';
 import { basename, dirname, extname, join, relative } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
+import { Can } from '../auth/auth.guard';
+import { fail } from '../common/util';
 import { config } from '../config';
 import { Events } from '../events';
 import { touchShoot } from '../library/serialize';
@@ -52,6 +54,13 @@ export class ImportService implements OnApplicationBootstrap, OnModuleDestroy {
   @OnEvent(Events.settingsChanged)
   startWorkers() {
     while (!this.stop.signal.aborted && this.workers < this.settings.get('import.concurrency')) void this.worker(this.workers++);
+  }
+
+  /** Failed jobs back into the queue: one, or all of them. */
+  async retry(id?: number) {
+    const { count } = await this.db.job.updateMany({ where: { status: 'failed', ...(id ? { id } : {}) }, data: { status: 'waiting', error: null } });
+    this.wake();
+    return count;
   }
 
   async enqueue(path: string, userId: string | null = null) {
@@ -172,5 +181,23 @@ async function walk(dir: string): Promise<string[]> {
   return out;
 }
 
-@Module({ providers: [ImportService], exports: [ImportService] })
+@Controller('api/admin/jobs')
+export class JobsController {
+  constructor(private readonly imports: ImportService, private readonly db: DbService) {}
+
+  @Post('retry') @HttpCode(200) @Can('settings.manage')
+  async retryAll() { return { retried: await this.imports.retry() }; }
+
+  @Post(':id/retry') @HttpCode(200) @Can('settings.manage')
+  async retryOne(@Param('id') id: string) {
+    if (!(await this.imports.retry(Number(id) || -1))) throw fail(404, 'No failed job with this number');
+    return { retried: 1 };
+  }
+
+  /** Clears finished and failed jobs from the list; the footage stays. */
+  @Delete() @HttpCode(200) @Can('settings.manage')
+  async clear() { return { cleared: (await this.db.job.deleteMany({ where: { status: { in: ['done', 'failed'] } } })).count }; }
+}
+
+@Module({ providers: [ImportService], controllers: [JobsController], exports: [ImportService] })
 export class ImportModule {}

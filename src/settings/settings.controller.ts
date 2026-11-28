@@ -25,6 +25,11 @@ export class SettingsController {
     return { groups: this.settings.list() };
   }
 
+  @Get('admin/email-log') @Can('settings.manage')
+  async emailLog() {
+    return (await this.email.emailLog()).map((m) => ({ id: m.id, to: m.to, subject: m.subject, template: m.template, status: m.status, error: m.error, at: m.createdAt.toISOString() }));
+  }
+
   @Post('admin/settings/email/test') @HttpCode(200) @Can('settings.manage')
   async testEmail(@CurrentUser() user: User) {
     try { await this.email.send(user.email, 'test'); } catch (e: any) {

@@ -17,9 +17,9 @@ export class AuthService implements OnApplicationBootstrap {
   onApplicationBootstrap() { return ensureAdmin(this.db, config); }
 
   /** Long-lived per-device token; only its hash is stored. */
-  async issueToken(userId: string, device: unknown) {
+  async issueToken(userId: string, device: unknown, kind: 'device' | 'mcp' = 'device') {
     const token = randomBytes(32).toString('base64url');
-    await this.db.token.create({ data: { hash: sha(token), userId, device: String(device || 'Unknown device').slice(0, 80), lastSeen: new Date() } });
+    await this.db.token.create({ data: { hash: sha(token), userId, device: String(device || 'Unknown device').slice(0, 80), kind, lastSeen: new Date() } });
     return token;
   }
 
@@ -28,7 +28,7 @@ export class AuthService implements OnApplicationBootstrap {
     const t = await this.db.token.findUnique({ where: { hash: sha(token) }, include: { user: true } });
     if (!t || !t.user.active || (t.user.accessUntil && t.user.accessUntil < new Date())) return null;
     const days = this.settings.get('security.sessionDays');
-    if (days && Date.now() - +t.lastSeen > days * 864e5) { await this.db.token.delete({ where: { id: t.id } }).catch(() => {}); return null; }
+    if (days && t.kind !== 'mcp' && Date.now() - +t.lastSeen > days * 864e5) { await this.db.token.delete({ where: { id: t.id } }).catch(() => {}); return null; }
     await this.db.token.update({ where: { id: t.id }, data: { lastSeen: new Date() } });
     return { ...userJson(t.user), tokenId: t.id };
   }

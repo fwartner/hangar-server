@@ -58,7 +58,7 @@ export function compose(template: Template, lang: string, brand: Brand, vars: Re
 export class EmailService {
   private readonly sweep: NodeJS.Timeout;
   constructor(private readonly settings: SettingsService, private readonly db: DbService) {
-    this.sweep = setInterval(() => { this.remind().catch((e) => console.warn('delivery reminders:', e?.message ?? e)); this.digests().catch((e) => console.warn('digests:', e?.message ?? e)); }, 600_000);
+    this.sweep = setInterval(() => { this.db.emailLog.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - 90 * 864e5) } } }).catch(() => {}); this.remind().catch((e) => console.warn('delivery reminders:', e?.message ?? e)); this.digests().catch((e) => console.warn('digests:', e?.message ?? e)); }, 600_000);
     this.sweep.unref();
   }
   onModuleDestroy() { clearInterval(this.sweep); }
@@ -90,9 +90,16 @@ export class EmailService {
     const brand: Brand = { name, logo: s.get('workspace.logo'), accent: s.get('workspace.accentColor'), address: s.get('workspace.businessAddress') };
     const mail: Mail = { to, ...compose(template, s.get('workspace.emailLanguage'), brand, { name, url, to, providerLabel: PROVIDER_LABEL[provider] ?? provider, ...vars }) };
     const from = { address: s.get('email.fromAddress'), name: s.get('email.senderName') || name };
-    if (s.get('email.provider') === 'postmark') await sendPostmark(s.get('email.postmarkToken'), from, mail);
-    else await sendSmtp({ host: s.get('email.smtpHost'), port: s.get('email.smtpPort'), user: s.get('email.smtpUser'), password: s.get('email.smtpPassword') }, from, mail);
+    const log = (status: 'sent' | 'failed', error?: string) => this.db.emailLog.create({ data: { to, subject: mail.subject, template, status, error } }).catch(() => {});
+    try {
+      if (s.get('email.provider') === 'postmark') await sendPostmark(s.get('email.postmarkToken'), from, mail);
+      else await sendSmtp({ host: s.get('email.smtpHost'), port: s.get('email.smtpPort'), user: s.get('email.smtpUser'), password: s.get('email.smtpPassword') }, from, mail);
+    } catch (e: any) { await log('failed', String(e?.message ?? e).slice(0, 500)); throw e; }
+    await log('sent');
   }
+
+  /** The newest 200 emails; the sweep keeps 90 days. */
+  emailLog() { return this.db.emailLog.findMany({ orderBy: { id: 'desc' }, take: 200 }); }
 
   notify(kind: 'share.created' | 'trash.deleted' | 'import.failed' | 'comment.mention' | 'task.assigned') {
     return this.configured() && (this.settings.get('email.notifications') as string[]).includes(kind);
