@@ -1,0 +1,17 @@
+services:
+  hangar:
+    build: .
+    image: hangar-server
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      # Address the apps and share links use from outside, e.g. your Tailscale name.
+      HANGAR_PUBLIC_URL: ${HANGAR_PUBLIC_URL:-http://localhost:8080}
+      HANGAR_SHOOT_GAP_HOURS: ${HANGAR_SHOOT_GAP_HOURS:-3}
+      HANGAR_SHOOT_GAP_KM: ${HANGAR_SHOOT_GAP_KM:-5}
+    volumes:
+      - ${HANGAR_LIBRARY:-./data/library}:/library   # organized originals
+      - ${HANGAR_INGEST:-./data/ingest}:/ingest      # drop card dumps here
+      - ${HANGAR_CACHE:-./data/cache}:/cache         # posters + proxies (safe to delete)
+      - ./data/db:/data                              # database

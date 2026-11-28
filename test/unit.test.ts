@@ -1,0 +1,104 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseMeta, djiModel, parseSonyXml, iso6709, srtGps, frameRate } from '../src/probe.ts';
+import { findShoot, shootFolder, cameraFolder, safeName, km } from '../src/organize.ts';
+import { buildFcpxml, frameDuration } from '../src/fcpxml.ts';
+
+const mtime = new Date('2026-01-01T00:00:00Z');
+
+test('DJI clip: model from encoder tag, rotation swaps size', () => {
+  const m = parseMeta({
+    streams: [{ codec_type: 'video', codec_name: 'hevc', width: 3384, height: 6016, r_frame_rate: '30000/1001', pix_fmt: 'yuv420p10le',
+      color_transfer: 'bt709', side_data_list: [{ rotation: -90 }] }],
+    format: { duration: '25.19', tags: { encoder: 'DJI Mavic4 Pro L3B', creation_time: '2026-11-05T15:29:12.000000Z' } },
+  }, { fileName: 'DJI_20261105162912_0830_D.MP4', mtime });
+  assert.equal(m.make, 'DJI');
+  assert.equal(m.model, 'Mavic 4 Pro');
+  assert.equal(m.width, 6016);
+  assert.equal(m.height, 3384);
+  assert.equal(m.fps, 29.97);
+  assert.equal(m.bitDepth, 10);
+  assert.equal(m.colorProfile, 'Rec.709');
+  assert.equal(m.capturedAt, '2026-11-05T15:29:12.000Z');
+  assert.equal(m.duration, 25.19);
+});
+
+test('iPhone clip: Apple tags, local creation date and ISO 6709 location', () => {
+  const m = parseMeta({
+    streams: [{ codec_type: 'video', codec_name: 'hevc', width: 3840, height: 2160, r_frame_rate: '60/1', color_transfer: 'arib-std-b67' }],
+    format: { duration: '9.5', tags: { 'com.apple.quicktime.make': 'Apple', 'com.apple.quicktime.model': 'iPhone 17 Pro',
+      'com.apple.quicktime.creationdate': '2026-11-05T16:28:01+0100', 'com.apple.quicktime.location.ISO6709': '+53.5626+010.0134+012.000/' } },
+  }, { fileName: 'IMG_8018.MOV', mtime });
+  assert.equal(m.model, 'iPhone 17 Pro');
+  assert.equal(m.colorProfile, 'HLG');
+  assert.equal(m.capturedAt, '2026-11-05T15:28:01.000Z');
+  assert.deepEqual(m.gps, { lat: 53.5626, lon: 10.0134 });
+});
+
+test('Sony clip: camera and gamma from the M01.XML sidecar', () => {
+  const xml = `<NonRealTimeMeta><Device manufacturer="Sony" modelName="ILME-FX3" serialNo="1"/>
+    <AcquisitionRecord><Group name="CameraUnitMetadataSet"><Item name="CaptureGammaEquation" value="s-log3-cine"/></Group></AcquisitionRecord></NonRealTimeMeta>`;
+  const m = parseMeta({ streams: [{ codec_type: 'video', codec_name: 'h264', width: 3840, height: 2160, r_frame_rate: '25/1' }], format: {} },
+    { fileName: 'C0003.MP4', mtime, sonyXml: xml });
+  assert.equal(m.make, 'Sony');
+  assert.equal(m.model, 'ILME-FX3');
+  assert.equal(m.colorProfile, 'S-Log3');
+  assert.equal(m.capturedAt, mtime.toISOString()); // no date in file → mtime
+  assert.deepEqual(parseSonyXml('<x/>'), null);
+});
+
+test('small parsers', () => {
+  assert.equal(djiModel('DJI Mini 4 Pro'), 'Mini 4 Pro');
+  assert.equal(djiModel('DJI Avata2'), 'Avata 2');
+  assert.deepEqual(iso6709('-33.86+151.21/'), { lat: -33.86, lon: 151.21 });
+  assert.deepEqual(srtGps('[iso : 100] [latitude: 53.5601] [longitude: 10.0102]'), { lat: 53.5601, lon: 10.0102 });
+  assert.equal(srtGps('[latitude: 0.0] [longitude: 0.0]'), null);
+  assert.equal(frameRate('24000/1001'), 23.976);
+  assert.equal(frameRate('0/0'), null);
+});
+
+test('shoot grouping by time gap and distance', () => {
+  const shoots = [
+    { id: 'a', startAt: '2026-11-05T15:00:00Z', endAt: '2026-11-05T16:00:00Z', lat: 53.56, lon: 10.01 },
+    { id: 'b', startAt: '2026-11-06T08:00:00Z', endAt: '2026-11-06T09:00:00Z', lat: null, lon: null },
+  ];
+  assert.equal(findShoot(shoots, '2026-11-05T17:30:00Z', null, 3, 5)?.id, 'a');
+  assert.equal(findShoot(shoots, '2026-11-05T20:00:00Z', null, 3, 5), null); // 4 h after end
+  assert.equal(findShoot(shoots, '2026-11-05T16:30:00Z', { lat: 48.14, lon: 11.58 }, 3, 5), null); // Munich, same time
+  assert.equal(findShoot(shoots, '2026-11-05T16:30:00Z', { lat: 53.57, lon: 10.02 }, 3, 5)?.id, 'a');
+  assert.equal(findShoot(shoots, '2026-11-06T07:00:00Z', { lat: 1, lon: 1 }, 3, 5)?.id, 'b'); // shoot without GPS accepts any
+  assert.ok(Math.abs(km({ lat: 53.55, lon: 9.99 }, { lat: 48.14, lon: 11.58 }) - 612) < 5);
+});
+
+test('folder names are safe and stable', () => {
+  assert.equal(shootFolder('2026-11-05T15:29:12.000Z', 'Alster: sunset/2'), '2026/2026-11-05 Alster- sunset-2');
+  assert.equal(cameraFolder('Apple', 'iPhone 17 Pro'), 'Apple iPhone 17 Pro');
+  assert.equal(cameraFolder('Sony', 'Sony FX3'), 'Sony FX3');
+  assert.equal(safeName('   '), 'Untitled');
+});
+
+test('FCPXML: frame rates and presets', () => {
+  assert.deepEqual(frameDuration(29.97), [1001, 30000]);
+  assert.deepEqual(frameDuration(25), [1, 25]);
+  assert.deepEqual(frameDuration(23.976), [1001, 24000]);
+  const clip = (id: string, roll: string, at: string, rating = 0) => ({ id, fileName: `${id}.MP4`, path: `2026/${id}.MP4`, capturedAt: at,
+    duration: 10, width: 3840, height: 2160, fps: 25, roll, camera: roll === 'A' ? 'Sony FX3' : 'DJI Mavic 4 Pro', rating, rejected: false,
+    markers: [{ t: 2, label: 'reveal & go' }], notes: '', kind: 'video' });
+  const clips = [clip('c1', 'A', '2026-11-05T15:00:00Z', 4), clip('c2', 'B', '2026-11-05T15:00:05Z'), clip('c3', 'A', '2026-11-05T15:01:00Z', 2)];
+  const stacked = buildFcpxml({ name: 'Alster <sunset>', root: '/Volumes/RAID/Hangar', clips, preset: 'stacked', minRating: 0 });
+  assert.match(stacked, /<fcpxml version="1.10">/);
+  assert.match(stacked, /frameDuration="1\/25s" width="3840" height="2160"/);
+  assert.match(stacked, /lane="2" offset="125\/25s"/); // B starts 5 s after A
+  assert.match(stacked, /ref="a1" name="c1.MP4" lane="1" offset="0s"/); // first clip at the very start
+  assert.match(buildFcpxml({ name: 'C', root: '/x', clips, preset: 'chronological', minRating: 0 }), /ref="a1" name="c1.MP4" offset="0s"/);
+  assert.match(stacked, /file:\/\/\/Volumes\/RAID\/Hangar\/2026\/c1\.MP4/);
+  assert.match(stacked, /Alster &lt;sunset&gt;/);
+  assert.match(stacked, /value="reveal &amp; go"/);
+  const selects = buildFcpxml({ name: 'S', root: '/x', clips, preset: 'selects', minRating: 0 });
+  assert.ok(selects.indexOf('ref="a1"') < selects.indexOf('ref="a3"'));
+  assert.doesNotMatch(selects, /ref="a2"/); // unrated clip left out
+  const per = buildFcpxml({ name: 'P', root: '/x', clips, preset: 'percamera', minRating: 0 });
+  assert.equal(per.match(/<project /g)?.length, 2);
+  const filtered = buildFcpxml({ name: 'F', root: '/x', clips, preset: 'chronological', minRating: 3 });
+  assert.equal(filtered.match(/<asset id=/g)?.length, 1);
+});

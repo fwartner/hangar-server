@@ -1,0 +1,25 @@
+import { join } from 'node:path';
+
+const env = process.env;
+const data = env.HANGAR_DATA ?? '/data';
+
+export const config = {
+  port: Number(env.PORT ?? 8080),
+  /** Public base URL for share links, e.g. https://hangar.tailnet.ts.net */
+  publicUrl: (env.HANGAR_PUBLIC_URL ?? '').replace(/\/$/, ''),
+  library: env.HANGAR_LIBRARY ?? '/library',
+  cache: env.HANGAR_CACHE ?? '/cache',
+  ingest: env.HANGAR_INGEST ?? '/ingest',
+  data,
+  db: join(data, 'hangar.db'),
+  uploads: join(data, 'uploads'),
+  staging: join(data, 'staging'),
+  cities: env.HANGAR_CITIES ?? join(data, 'cities15000.txt'),
+  shootGapHours: Number(env.HANGAR_SHOOT_GAP_HOURS ?? 3),
+  shootGapKm: Number(env.HANGAR_SHOOT_GAP_KM ?? 5),
+  /** Seconds a file in /ingest must stay unchanged before import (card copies in progress). */
+  ingestSettle: Number(env.HANGAR_INGEST_SETTLE ?? 10),
+  proxyHeight: Number(env.HANGAR_PROXY_HEIGHT ?? 1080),
+};
+
+export type Config = typeof config;
