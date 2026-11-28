@@ -41,7 +41,7 @@ export function assetJson(r: Asset, rolls: Roll[]) {
     camera: { make: r.make, model: r.model, roll }, capturedAt: iso(r.capturedAt)!, duration: r.duration, width: r.width,
     height: r.height, fps: r.fps, codec: r.codec, bitDepth: r.bitDepth, colorProfile: r.colorProfile,
     gps: r.lat == null ? null : { lat: r.lat, lon: r.lon }, rating: r.rating, rejected: r.rejected, notes: r.notes,
-    tags: r.tags as string[], markers: r.markers as { t: number; label: string }[], hasProxy: r.hasProxy, hasPoster: r.hasPoster, seq: r.seq,
+    tags: r.tags as string[], markers: r.markers as { t: number; label: string }[], inPoint: r.inPoint, outPoint: r.outPoint, hasProxy: r.hasProxy, hasPoster: r.hasPoster, seq: r.seq,
   };
 }
 export type AssetJson = ReturnType<typeof assetJson>;

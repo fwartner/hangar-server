@@ -8,7 +8,7 @@
   },
   "scripts": {
     "generate": "prisma generate",
-    "build": "prisma generate && tsc -p tsconfig.build.json && cp src/admin/admin.html src/admin/app.js src/admin/tool.js dist/admin/",
+    "build": "prisma generate && tsc -p tsconfig.build.json && cp src/admin/admin.html src/admin/app.js src/admin/tool.js src/admin/*.woff2 dist/admin/",
     "start": "node dist/main.js",
     "test": "npm run build && sh scripts/test-db.sh node --disable-warning=ExperimentalWarning --test --test-concurrency=1 test/*.test.ts",
     "migrate:sqlite": "node --disable-warning=ExperimentalWarning scripts/migrate-sqlite.ts"
@@ -32,6 +32,7 @@
     "zod": "4.3.6"
   },
   "devDependencies": {
+    "@fontsource-variable/source-sans-3": "^5.3.1",
     "@types/express": "5.0.6",
     "@types/node": "26.6.11",
     "@types/pg": "8.23.1",

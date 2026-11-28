@@ -392,6 +392,18 @@ test('search, frame-accurate comments with mentions, activity feed and who sees 
   const team = await (await api('/api/teams', { method: 'POST', json: { name: 'Edit' } })).json();
   const project = await (await api('/api/projects', { method: 'POST', json: { name: 'Elbe reel', teamId: team.id } })).json();
   assert.equal((await api(`/api/shoots/${clip.shootId}`, { method: 'PATCH', json: { projectId: project.id } })).status, 200);
+  // In and out points, a comment with a drawing on the frame, and who else is on the shoot.
+  assert.equal((await api(`/api/assets/${clip.id}`, { method: 'PATCH', json: { inPoint: 2, outPoint: 1 } })).status, 400, 'out before in');
+  const ranged = await (await api(`/api/assets/${clip.id}`, { method: 'PATCH', json: { inPoint: 0.5, outPoint: 1.25 } })).json();
+  assert.equal(ranged.inPoint, 0.5); assert.equal(ranged.outPoint, 1.25);
+  assert.match(await (await api(`/api/shoots/${clip.shootId}/fcpxml?preset=chronological&root=%2FVolumes%2FFootage`)).text(), /start="[1-9]\d*\/\d+s"/, 'export starts at the in point');
+  await api(`/api/assets/${clip.id}`, { method: 'PATCH', json: { inPoint: null, outPoint: null } });
+  const drawn = await (await api(`/api/assets/${clip.id}/comments`, { method: 'POST', json: { body: 'Logo here', timecode: 1, drawing: [[[0.1, 0.1], [0.2, 0.25]], [[2, 2]], 'x'] } })).json();
+  assert.deepEqual(drawn.drawing ?? (await (await api(`/api/assets/${clip.id}/comments`)).json()).find((c: any) => c.id === drawn.id).drawing, [[[0.1, 0.1], [0.2, 0.25]]], 'bad strokes dropped');
+  assert.equal((await api('/api/comments/' + drawn.id, { method: 'DELETE' })).status, 204);
+  assert.equal((await api('/api/presence', { method: 'POST', json: { shootId: clip.shootId, clipId: clip.id, t: 3, playing: true } })).status, 204);
+  assert.deepEqual(await (await api('/api/presence?shootId=' + clip.shootId)).json(), [], 'you are not listed to yourself');
+  assert.equal((await api('/api/presence?shootId=nope')).status, 404);
   const jonasPw = randomUUID(), lenaPw = randomUUID();
   const jonas = await (await api('/api/users', { method: 'POST', json: { name: 'Jonas Schulz', email: 'jonas@example.com', password: jonasPw } })).json();
   await (await api('/api/users', { method: 'POST', json: { name: 'Lena Vogt', email: 'lena@example.com', password: lenaPw } })).json();

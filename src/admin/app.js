@@ -2,17 +2,16 @@
  * activity. Loaded after the inline script in admin.html and shares its globals (api, data, pages, render, go…). */
 'use strict';
 document.head.insertAdjacentHTML('beforeend', `<style>
-.find input{height:30px;border-radius:7px;background:var(--page);border-color:var(--line);font-size:13px}
-.find input:focus{background:var(--page)}
-.badge{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;margin-left:6px;border-radius:9px;background:var(--amber);color:var(--on-amber);font-size:11px;font-weight:600;margin-left:auto}
-.seg{display:inline-flex;padding:2px;border-radius:8px;background:var(--fill)}.seg button{height:30px;border:0;background:none;padding:0 12px;border-radius:6px;font:inherit;font-size:13px;color:var(--body);cursor:pointer}
-.seg button[aria-pressed=true]{background:var(--surface);color:var(--text);font-weight:600;box-shadow:0 0 0 1px var(--line)}
-.month{display:flex;align-items:baseline;gap:10px;margin:28px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--line);font-size:13px;font-weight:600}.month span{font-weight:400;color:var(--dim)}.month:first-of-type{margin-top:0}
+.find input{height:44px;border-radius:var(--radius-pill);background:var(--sheet) no-repeat 16px 50%/20px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236D6D6D' stroke-width='1.5' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-4-4'/%3E%3C/svg%3E");padding-left:46px;font-size:16px}
+.badge{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:var(--radius-pill);background:var(--alert);color:#fff;font-size:11px;font-weight:700}
+.seg{display:inline-flex;gap:var(--space-6);border-bottom:2px solid var(--hairline);flex-wrap:wrap}.seg button{position:relative;height:auto;border:0;background:none;padding:var(--space-2) 0 var(--space-3);font:inherit;font-size:16px;color:var(--body-text);cursor:pointer}
+.seg button[aria-pressed=true]{color:var(--ink);font-weight:600}.seg button[aria-pressed=true]::after{content:'';position:absolute;left:0;right:0;bottom:-2px;height:2px;background:var(--ink)}
+.month{display:flex;align-items:baseline;gap:10px;margin:var(--space-12) 0 var(--space-4);font-size:26px;line-height:32px;font-weight:700}.month span{font-size:15px;font-weight:400;color:var(--muted)}.month:first-of-type{margin-top:0}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:20px 14px}
-.card{display:flex;flex-direction:column;gap:8px;text-decoration:none;color:inherit}
+.card{display:flex;flex-direction:column;text-decoration:none;color:inherit;background:var(--sunken);border:1px solid var(--hairline);border-radius:var(--radius-md);overflow:hidden;transition:box-shadow .15s}.card:hover{box-shadow:var(--shadow-card-hover)}.card>span:last-child{display:flex;flex-direction:column;gap:2px;padding:var(--space-3) var(--space-4) var(--space-4)}.card .frame{border-radius:0}
 .frame{display:block;position:relative;aspect-ratio:16/9;border-radius:6px;overflow:hidden;background:#000;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}.frame img{width:100%;height:100%;object-fit:cover;display:block}
 .frame .len{position:absolute;right:6px;bottom:6px;padding:1px 6px;border-radius:5px;background:rgba(0,0,0,.66);color:#fff;font-size:11px}
-.card{position:relative}.card:hover .frame,.card:focus-visible .frame,.card.on .frame{box-shadow:0 0 0 2px var(--amber)}
+.card{position:relative}.card.on,.card:focus-visible{box-shadow:0 0 0 3px var(--accent)}
 .pick{position:absolute;top:8px;left:8px;z-index:2;width:18px;height:18px;margin:0;accent-color:var(--amber);opacity:0;cursor:pointer}.card:hover .pick,.pick:checked,.pick:focus-visible{opacity:1}
 .pickbar{position:sticky;top:12px;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 20px;padding:10px 14px;border-radius:10px;background:var(--surface);border:1px solid var(--input);box-shadow:var(--shadow)}.card:focus-visible{outline:0}.card b{font-weight:600;display:block}.card .sub{margin:2px 0 0;display:block}
 nav{overflow-x:auto;scrollbar-width:none}nav::-webkit-scrollbar{display:none}
@@ -26,10 +25,10 @@ nav{overflow-x:auto;scrollbar-width:none}nav::-webkit-scrollbar{display:none}
 .strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
 .strip a{display:flex;flex-direction:column;gap:4px;min-width:0;text-decoration:none;color:inherit;font-size:12px}
 .strip a>span:not(.frame){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.strip a[aria-current=true] .frame{box-shadow:0 0 0 2px var(--amber)}
-.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px}
-.panel+.panel{margin-top:16px}.panel h2{font-size:15px}
+.panel{background:var(--sheet);border:1px solid var(--hairline);border-radius:var(--radius-md);padding:var(--space-6);display:flex;flex-direction:column;gap:12px}
+.panel+.panel{margin-top:16px}.panel h2{font-size:20px;line-height:26px}
 dl.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0;font-size:13px}dl.kv dt{color:var(--dim)}dl.kv dd{margin:0;text-align:right}
-.rate{display:flex;gap:2px}.rate button{width:28px;height:28px;border:0;background:none;font-size:18px;cursor:pointer;color:var(--input);padding:0}.rate button.on{color:var(--amber)}
+.rate{display:flex;gap:2px}.rate button{width:28px;height:28px;border:0;background:none;font-size:18px;cursor:pointer;color:var(--input);padding:0}.rate button.on{color:var(--brand)}
 .comment{display:flex;flex-direction:column;gap:4px;padding:10px 0;border-top:1px solid var(--row)}.comment:first-child{border-top:0}
 .comment.reply{margin-left:16px}.comment.done .body{color:var(--dim)}
 .comment header{display:flex;align-items:center;gap:8px;min-height:0;padding:0;background:none;border:0;font-size:13px}
@@ -171,7 +170,7 @@ async function mountClip(s, a, t) {
     const f = new FormData(e.target), body = String(f.get('body') || '').trim();
     if (!body) return;
     try {
-      await api(`/api/assets/${a.id}/comments`, { method: 'POST', json: { body, parentId: f.get('parentId') || undefined, timecode: f.get('at') && v ? Math.round(v.currentTime * 100) / 100 : undefined } });
+      await api(`/api/assets/${a.id}/comments`, { method: 'POST', json: { body, parentId: f.get('parentId') || undefined, timecode: f.get('at') && v ? Math.round(v.currentTime * 100) / 100 : undefined, drawing: takeDrawing() } });
       e.target.reset(); $('#replyTo').textContent = ''; a.comments = (a.comments || 0) + 1; loadComments();
     } catch (err) { alert(err.message); }
   };
@@ -194,7 +193,7 @@ async function loadComments() {
   try { current.comments = await api(`/api/assets/${current.clip.id}/comments`); } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
   const top = current.comments.filter((c) => !c.parentId), edit = canEdit(current.shoot);
   const one = (c) => `<div class="comment ${c.parentId ? 'reply' : ''} ${c.resolved ? 'done' : ''}"><header><b>${esc(c.author?.name || 'Former member')}</b>
-      ${c.timecode != null ? `<button class="tc n" data-seek="${c.timecode}">${clock(c.timecode)}</button>` : ''}<span class="dim n" style="font-size:12px">${when(c.createdAt)}</span>
+      ${c.timecode != null ? `<button class="tc n" data-seek="${c.timecode}" ${c.drawing ? `data-drawing='${esc(JSON.stringify(c.drawing))}'` : ''}>${clock(c.timecode)}${c.drawing ? ' ✎' : ''}</button>` : ''}<span class="dim n" style="font-size:12px">${when(c.createdAt)}</span>
       ${c.resolved ? '<span class="dim" style="font-size:12px">Resolved</span>' : ''}</header>
     <div class="body">${withMentions(c.body)}</div>
     <div class="tools">${c.parentId ? '' : `<button class="btn ghost" data-reply="${c.id}|${esc(c.author?.name || '')}">Reply</button>`}
@@ -242,18 +241,6 @@ function mountClipControls(a) {
   const tags = $('#clipTags'); if (tags) tags.onchange = () => patchClip(a.id, { tags: tags.value.split(',').map((x) => x.trim()).filter(Boolean) });
   const rej = $('#clipReject'); if (rej) rej.onchange = () => patchClip(a.id, { rejected: rej.checked });
 }
-
-// Keyboard on the shoot page: Space play/pause, ← → one frame, 1–5 rate, C comment. Never while typing.
-document.addEventListener('keydown', (e) => {
-  if (!current || page !== 'shoots' || !sub || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return;
-  const v = $('#v'), a = current.clip, step = 1 / (a.fps || 25);
-  if (e.key === ' ' && v) { e.preventDefault(); v.paused ? v.play() : v.pause(); }
-  else if (e.key === 'ArrowLeft' && v) { e.preventDefault(); v.pause(); v.currentTime = Math.max(0, v.currentTime - step); }
-  else if (e.key === 'ArrowRight' && v) { e.preventDefault(); v.pause(); v.currentTime += step; }
-  else if (/^[1-5]$/.test(e.key) && canEdit(current.shoot)) $(`[data-rate="${a.id}|${Number(e.key) === a.rating ? 0 : e.key}"]`)?.click();
-  else if (e.key === '0' && canEdit(current.shoot)) { patchClip(a.id, { rating: 0 }).then(() => { $('#inspector').innerHTML = inspector(current.shoot, data.assets.find((x) => x.id === a.id)); mountClipControls(a); }); }
-  else if (e.key === 'c') { e.preventDefault(); v?.pause(); $('#composeForm textarea')?.focus(); }
-});
 
 /* ---------- Search ---------- */
 pages.search = async () => {
@@ -306,7 +293,7 @@ function listen() {
       await load().catch(() => {});
       // Don't pull the page out from under someone watching a clip or typing.
       if ((page === 'shoots' && !sub) || page === 'activity') render();
-      else { const b = $('nav [data-page=activity]'); if (b) b.innerHTML = 'Activity' + (unread ? ` <span class="badge n">${unread}</span>` : ''); }
+      else { const b = $('.top [data-page=activity]'); if (b) { b.querySelector('.badge')?.remove(); if (unread) b.insertAdjacentHTML('beforeend', `<span class="badge n">${unread > 9 ? '9+' : unread}</span>`); } }
     }, 800);
   };
   source.onerror = () => { source.close(); source = null; setTimeout(listen, 5000); };
@@ -535,10 +522,10 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .cal .d.out{background:var(--page);color:var(--dim)}.cal .d.today .num{background:var(--amber);color:var(--on-amber);border-radius:11px;width:22px;height:22px;display:grid;place-items:center}
 .cal .num{font-size:12px;font-variant-numeric:tabular-nums}.cal a{display:block;padding:4px 6px;border-radius:6px;background:var(--fill);font-size:12px;text-decoration:none;color:var(--text);border-left:3px solid var(--input)}
 .cal a.warn{border-left-color:var(--danger)}
-.sheet{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:28px;display:flex;flex-direction:column;gap:24px}
+.callsheet{background:var(--sheet);border:1px solid var(--hairline);border-radius:var(--radius-lg);padding:32px;display:flex;flex-direction:column;gap:24px}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px}.facts div{display:flex;flex-direction:column;gap:2px}.facts span{font-size:12px;color:var(--dim)}.facts b{font-size:17px;font-weight:600}
-.sheet h2{font-size:15px;margin:0 0 8px}
-@media print{.rail,.back,.noprint,.find{display:none!important}.shell{display:block}main{padding:0;max-width:none}.sheet{border:0;padding:0}body{background:#fff}}
+.callsheet h2{font-size:16px;margin:0 0 8px}
+@media print{.rail,.top,.back,.noprint,.find{display:none!important}.shell,.sheet{display:block}main{padding:0;max-width:none}.callsheet{border:0;padding:0}body{background:#fff}}
 @media (max-width:720px){.cal{grid-template-columns:1fr}.cal .h,.cal .d.out:not(:has(a)){display:none}.cal .d{min-height:0}}</style>`);
 const dayLong = (d) => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const ymd = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
@@ -576,7 +563,7 @@ async function callSheet(id) {
   return `<a class="back" href="#/schedule?month=${esc(d.date.slice(0, 7))}">‹ Schedule</a>
     <div class="bar noprint"><span style="flex:1"></span><button class="btn" onclick="print()">Print</button>
       ${edit ? `<button class="btn" data-editday="${esc(d.id)}">Edit</button><button class="btn primary" data-sendday="${esc(d.id)}">${d.sentAt ? 'Email crew again' : 'Email to crew'}</button><button class="btn ghost danger" data-delday="${esc(d.id)}">Delete</button>` : ''}</div>
-    <article class="sheet"><div><p class="dim" style="margin:0">${name('projects', d.projectId)}${d.sentAt ? `, sent ${when(d.sentAt)}` : ''}</p><h1>${esc(d.title)}</h1><p style="margin:4px 0 0;font-size:17px">${dayLong(d.date)}</p></div>
+    <article class="callsheet"><div><p class="dim" style="margin:0">${name('projects', d.projectId)}${d.sentAt ? `, sent ${when(d.sentAt)}` : ''}</p><h1>${esc(d.title)}</h1><p style="margin:4px 0 0;font-size:17px">${dayLong(d.date)}</p></div>
       ${d.conflicts.length ? `<p class="note" style="margin:0">${d.conflicts.map(esc).join('<br>')}</p>` : ''}
       <div class="facts"><div><span>Crew call</span><b class="n">${esc(d.callTime || 'Not set')}</b></div><div><span>Wrap</span><b class="n">${esc(d.wrapTime || 'Open')}</b></div>
         <div><span>Location</span><b>${esc(d.location || 'Not set')}</b>${d.address ? `<span>${esc(d.address)}</span>` : ''}</div></div>

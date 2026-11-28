@@ -1,3 +1,4 @@
+import { PresenceModule } from './presence/presence.module';
 import { AuditModule } from './audit/audit.module';
 import { ScheduleModule } from './schedule/schedule.module';
 import { TasksModule } from './tasks/tasks.module';
@@ -31,7 +32,7 @@ import { UploadsModule } from './uploads/uploads.module';
 import { UsersModule } from './users/users.module';
 
 @Module({
-  imports: [AuditModule, McpModule, ScheduleModule, TasksModule, DeliveriesModule, CommentsModule, ActivityModule, SearchModule, 
+  imports: [AuditModule, PresenceModule, McpModule, ScheduleModule, TasksModule, DeliveriesModule, CommentsModule, ActivityModule, SearchModule, 
     EventEmitterModule.forRoot({ maxListeners: 1000 }), DbModule, SettingsModule, EmailModule, PermissionsModule, AuthModule, UsersModule, TeamsModule, ClientsModule,
     ProjectsModule, LibraryModule, SyncModule, UploadsModule, SharesModule, ResolveModule, TrashModule, ImportModule, AdminModule, StatusModule, SettingsApiModule,
   ],

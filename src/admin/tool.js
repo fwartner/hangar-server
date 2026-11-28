@@ -24,7 +24,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .tray div{padding:10px 16px;border-radius:8px;border:1px dashed var(--input);font-size:13px;color:var(--body)}.tray div.over{border:1px solid var(--amber);background:var(--amber-soft);color:var(--text)}
 .ups{position:fixed;right:20px;bottom:20px;z-index:40;width:320px;padding:12px 14px;border-radius:12px;background:var(--surface);border:1px solid var(--input);box-shadow:var(--shadow);font-size:13px;display:flex;flex-direction:column;gap:8px}
 .ups .bar2{height:4px;border-radius:2px;background:var(--row);overflow:hidden}.ups .bar2 i{display:block;height:100%;background:var(--amber)}
-.dropall{position:fixed;inset:12px;z-index:45;border:2px dashed var(--amber);border-radius:16px;background:rgba(18,18,17,.8);display:grid;place-items:center;font-size:20px;font-weight:600;pointer-events:none}
+.dropall{position:fixed;inset:12px;z-index:45;border:2px dashed var(--amber);border-radius:16px;background:color-mix(in srgb,var(--canvas) 85%,transparent);display:grid;place-items:center;font-size:20px;font-weight:600;pointer-events:none}
 </style>`);
 
 const shootClips = (shootId) => data.assets.filter((a) => a.shootId === shootId).sort((a, b) => a.capturedAt.localeCompare(b.capturedAt));
@@ -74,14 +74,17 @@ function timeline(s, clip) {
       const st = Date.parse(a.capturedAt), w = Math.max(((a.duration || 1) * 1000 / span) * 100, 0.4);
       return `<button class="blk ${a.id === clip?.id ? 'on' : ''} ${a.rating ? 'rated' : ''} ${a.rejected ? 'rej' : ''} ${a.comments ? 'note' : ''}" style="left:${pct(st)}%;width:${w}%${a.hasPoster ? `;background-image:url('${media(a.id, 'poster.jpg')}')` : ''}"
         data-goclip="${esc(a.id)}" data-tip="${esc(a.fileName)} · ${hm(st)} · ${len(a.duration)}${a.rating ? ' · ' + '★'.repeat(a.rating) : ''}" aria-label="${esc(a.fileName)}"></button>`; }).join('')}</div></div>`).join('')}
-  </div><p class="keys"><span><kbd>Space</kbd> play</span><span><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd> shuttle</span><span><kbd>←</kbd><kbd>→</kbd> frame</span><span><kbd>↑</kbd><kbd>↓</kbd> clip</span><span><kbd>1</kbd>–<kbd>5</kbd> rate</span><span><kbd>X</kbd> reject</span><span><kbd>C</kbd> comment here</span><span><kbd>⌘K</kbd> go anywhere</span></p>`;
+  </div><p class="keys"><span><kbd>Space</kbd> play</span><span><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd> shuttle</span><span><kbd>←</kbd><kbd>→</kbd> frame</span><span><kbd>↑</kbd><kbd>↓</kbd> clip</span><span><kbd>1</kbd>–<kbd>5</kbd> rate</span><span><kbd>X</kbd> reject</span><span><kbd>C</kbd> comment here</span><span><kbd>D</kbd> draw</span><span><kbd>I</kbd><kbd>O</kbd> in, out</span><span><kbd>⌘K</kbd> go anywhere</span></p>`;
 }
 const baseShootPage = shootPage;
 shootPage = function (id) {
   const html = baseShootPage(id), s = data.shoots.find((x) => x.id === id);
   if (!s) return html;
   const clips = shootClips(id), clip = clips.find((a) => a.id === query.get('clip')) || clips[0];
-  return html.replace(/(<div class="track" id="track"[^]*?<\/div><\/div>)/, `$1${timeline(s, clip)}`);
+  const prev = afterRender;
+  afterRender = () => { prev?.(); strokes = []; $('#v')?.addEventListener('loadedmetadata', () => drawRange()); setTimeout(drawRange, 300); presence(); };
+  return html.replace(/(<div class="track" id="track"[^]*?<\/div><\/div>)/, `$1${timeline(s, clip)}`)
+    .replace('<label class="check"><input type="checkbox" name="at" checked>', '<button type="button" class="btn ghost" id="drawBtn" aria-pressed="false" title="Draw on the frame (D)">Draw</button><label class="check"><input type="checkbox" name="at" checked>');
 };
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-goclip]'); if (!b) return;
@@ -203,3 +206,111 @@ async function upload(files) {
   }
   setTimeout(() => { if (![...box.querySelectorAll('.n')].some((n) => /%$/.test(n.textContent))) box.remove(); }, 8000);
 }
+
+/* ---------- More review tools: in and out points, drawing on the frame, who else is here, Quick Look ---------- */
+document.head.insertAdjacentHTML('beforeend', `<style>
+.track .range{position:absolute;top:0;bottom:0;background:var(--amber-soft);border-left:2px solid var(--accent);border-right:2px solid var(--accent);pointer-events:none}
+.player{position:relative}.ink{position:absolute;left:0;top:0;width:100%;aspect-ratio:16/9;z-index:2;cursor:crosshair;touch-action:none}.ink.view{pointer-events:none}
+.drawbar{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.here{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}.here .ini{width:26px;height:26px;font-size:11px;box-shadow:0 0 0 2px var(--sheet)}.here .ini+.ini{margin-left:-10px}
+.ql{position:fixed;inset:0;z-index:60;background:var(--scrim);display:grid;place-items:center;padding:24px}.ql>div{width:min(1100px,100%);background:#000;border-radius:var(--radius-lg);overflow:hidden;box-shadow:var(--shadow-popover)}
+.ql video{display:block;width:100%;aspect-ratio:16/9;background:#000}.ql p{margin:0;padding:12px 16px;display:flex;gap:12px;align-items:center;color:#fff;font-size:14px;background:#111}.ql p span{margin-left:auto;opacity:.7}
+.card.kb{box-shadow:0 0 0 3px var(--accent)}
+</style>`);
+
+const clipNow = () => (current ? data.assets.find((x) => x.id === current.clip.id) : null);
+function drawRange() {
+  const a = clipNow(), v = $('#v'), tr = $('#track'); if (!tr || !a) return;
+  tr.querySelector('.range')?.remove();
+  const d = v?.duration || a.duration; if (!d || (a.inPoint == null && a.outPoint == null)) return;
+  const i = (a.inPoint ?? 0) / d * 100, o = (a.outPoint ?? d) / d * 100;
+  tr.insertAdjacentHTML('beforeend', `<span class="range" style="left:${i}%;width:${Math.max(o - i, 0.5)}%" title="In ${clock(a.inPoint ?? 0)}, out ${clock(a.outPoint ?? d)}"></span>`);
+}
+function refreshClip() { const a = clipNow(); if (!a || !current) return; $('#inspector').innerHTML = inspector(current.shoot, a); mountClipControls(a); drawRange(); }
+
+/* I and O set the selected range (it goes to Resolve with the clip); U clears it. Rating keys refresh the inspector. */
+document.addEventListener('keydown', async (e) => {
+  if (page !== 'shoots' || !sub || typing(e) || e.metaKey || e.ctrlKey || e.altKey || !current) return;
+  const v = $('#v'), a = clipNow(), k = e.key.toLowerCase(); if (!a || !canEdit(current.shoot)) return;
+  if (k === 'i' && v) { e.preventDefault(); await patchClip(a.id, { inPoint: Math.round(v.currentTime * 1000) / 1000, ...(a.outPoint != null && a.outPoint <= v.currentTime ? { outPoint: null } : {}) }); }
+  else if (k === 'o' && v) { e.preventDefault(); await patchClip(a.id, { outPoint: Math.round(v.currentTime * 1000) / 1000, ...(a.inPoint != null && a.inPoint >= v.currentTime ? { inPoint: null } : {}) }); }
+  else if (k === 'u') { e.preventDefault(); await patchClip(a.id, { inPoint: null, outPoint: null }); }
+  else if (!/^[0-5x]$/.test(k)) return;
+  setTimeout(refreshClip, 50);
+});
+
+/* Drawing: D (or the pen button) draws on the paused frame; the strokes go with the next comment. */
+let strokes = [], drawing = false;
+function takeDrawing() { const s = strokes; strokes = []; $('.ink:not(.view)')?.remove(); $('#drawBtn')?.setAttribute('aria-pressed', 'false'); return s.length ? s : undefined; }
+function paint(cv, list, live) {
+  const g = cv.getContext('2d'), r = cv.getBoundingClientRect(); cv.width = r.width * devicePixelRatio; cv.height = r.height * devicePixelRatio;
+  g.scale(devicePixelRatio, devicePixelRatio); g.lineWidth = 3; g.lineCap = g.lineJoin = 'round'; g.strokeStyle = live ? '#E8A33D' : '#FFD27A'; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 3;
+  for (const st of list) { g.beginPath(); st.forEach(([x, y], i) => (i ? g.lineTo(x * r.width, y * r.height) : g.moveTo(x * r.width, y * r.height))); g.stroke(); }
+}
+function startDrawing() {
+  const p = $('.player'), v = $('#v'); if (!p || !v) return;
+  v.pause(); $('.ink.view')?.remove();
+  let cv = $('.ink:not(.view)');
+  if (!cv) { cv = document.createElement('canvas'); cv.className = 'ink'; p.prepend(cv); }
+  $('#drawBtn')?.setAttribute('aria-pressed', 'true');
+  paint(cv, strokes, true);
+  cv.onpointerdown = (e) => { drawing = true; cv.setPointerCapture(e.pointerId); const r = cv.getBoundingClientRect(); strokes.push([[(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]]); };
+  cv.onpointermove = (e) => { if (!drawing) return; const r = cv.getBoundingClientRect(); strokes[strokes.length - 1].push([Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1), Math.min(Math.max((e.clientY - r.top) / r.height, 0), 1)]); paint(cv, strokes, true); };
+  cv.onpointerup = () => { drawing = false; if (strokes.at(-1)?.length < 2) strokes.pop(); };
+  $('#composeForm textarea')?.focus();
+}
+document.addEventListener('keydown', (e) => { if (page === 'shoots' && sub && !typing(e) && !e.metaKey && !e.ctrlKey && e.key.toLowerCase() === 'd') { e.preventDefault(); startDrawing(); } });
+/* A comment with a drawing: jump there, pause, show the strokes until playback starts. */
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-drawing]'); if (!b) return;
+  e.stopImmediatePropagation(); const v = $('#v'), p = $('.player'); if (!v || !p) return;
+  v.pause(); v.currentTime = Number(b.dataset.seek);
+  $('.ink.view')?.remove(); const cv = document.createElement('canvas'); cv.className = 'ink view'; p.prepend(cv);
+  paint(cv, JSON.parse(b.dataset.drawing), false);
+  v.addEventListener('play', () => cv.remove(), { once: true });
+}, true);
+
+/* Who else is on this shoot: a heartbeat every 5 s and faces next to the title. */
+let beat = null;
+async function presence() {
+  if (page !== 'shoots' || !sub || !token) return;
+  const v = $('#v'), clip = clipNow();
+  api('/api/presence', { method: 'POST', json: { shootId: sub, clipId: clip?.id, t: v?.currentTime || 0, playing: !!v && !v.paused } }).catch(() => {});
+  const others = await api('/api/presence?shootId=' + sub).catch(() => []);
+  let box = $('#here');
+  if (!box) { $('.bar')?.insertAdjacentHTML('beforeend', '<span class="here" id="here"></span>'); box = $('#here'); }
+  if (!box) return;
+  box.innerHTML = others.length ? others.map((o) => `<span class="ini" title="${esc(o.name)}${o.clipId ? ' on ' + esc(data.assets.find((a) => a.id === o.clipId)?.fileName || 'a clip') + (o.playing ? ', playing' : '') + ' at ' + clock(o.t) : ''}">${initials(o.name)}</span>`).join('')
+    + `<span>${others.length === 1 ? esc(others[0].name.split(' ')[0]) + ' is here' : others.length + ' people here'}</span>` : '';
+}
+setInterval(presence, 5000);
+
+/* Library: arrow keys move between posters, Enter opens, Space plays the shoot in Quick Look. */
+let kb = -1;
+const cardsNow = () => [...document.querySelectorAll('.cards .card')];
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && $('.ql')) { $('.ql').remove(); return; }
+  if (page !== 'shoots' || sub || typing(e) || e.metaKey || e.ctrlKey || e.altKey || $('.pal')) return;
+  const list = cardsNow(); if (!list.length) return;
+  const cols = Math.max(1, Math.round(list[0].parentElement.clientWidth / list[0].offsetWidth));
+  const move = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: cols, ArrowUp: -cols }[e.key];
+  if (move) { e.preventDefault(); kb = Math.min(Math.max(kb < 0 ? 0 : kb + move, 0), list.length - 1); list.forEach((c, i) => c.classList.toggle('kb', i === kb)); list[kb].scrollIntoView({ block: 'nearest' }); return; }
+  if (kb < 0) return;
+  if (e.key === 'Enter') { e.preventDefault(); list[kb].click(); }
+  if (e.key === ' ') { e.preventDefault(); quickLook(/#\/shoots\/([^?]+)/.exec(list[kb].getAttribute('href'))[1]); }
+});
+function quickLook(shootId) {
+  $('.ql')?.remove();
+  const clips = shootClips(shootId).filter((a) => a.hasProxy), s = data.shoots.find((x) => x.id === shootId); if (!clips.length) return;
+  let i = 0;
+  document.body.insertAdjacentHTML('beforeend', `<div class="ql" role="dialog" aria-label="Quick Look"><div><video autoplay muted playsinline controls></video><p><b></b><span></span></p></div></div>`);
+  const box = $('.ql'), v = box.querySelector('video');
+  const show = () => { v.src = media(clips[i].id, 'proxy.mp4'); box.querySelector('b').textContent = `${s.name}: ${clips[i].fileName}`; box.querySelector('span').textContent = `${i + 1} of ${clips.length} · Space or Esc to close`; };
+  v.onended = () => { if (i < clips.length - 1) { i++; show(); } };
+  box.onclick = (e) => { if (e.target === box) box.remove(); };
+  box.addEventListener('keydown', (e) => { if (e.key === ' ') { e.preventDefault(); box.remove(); } });
+  show(); v.focus();
+}
+document.addEventListener('keydown', (e) => { if (e.key === ' ' && $('.ql') && document.activeElement?.tagName !== 'VIDEO') { e.preventDefault(); $('.ql').remove(); } }, true);
+
+document.addEventListener('click', (e) => { if (e.target.closest('#drawBtn')) startDrawing(); });

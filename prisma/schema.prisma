@@ -194,6 +194,9 @@ model Asset {
   notes        String   @default("")
   tags         Json     @default("[]")
   markers      Json     @default("[]")
+  /// Selected range in seconds (I and O); null = the whole clip.
+  inPoint      Float?   @map("in_point")
+  outPoint     Float?   @map("out_point")
   hasProxy     Boolean  @default(false) @map("has_proxy")
   hasPoster    Boolean  @default(false) @map("has_poster")
   seq          Int
@@ -284,6 +287,8 @@ model Comment {
   /// Seconds into the clip; null = about the whole clip.
   timecode  Float?
   mentions  Json     @default("[]")
+  /// Strokes drawn on the frame: [[x, y], ...] per stroke, 0..1 of the picture.
+  drawing   Json?
   resolved  Boolean  @default(false)
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
