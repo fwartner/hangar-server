@@ -72,6 +72,24 @@ export class ActivityRecorder {
   @OnEvent(Events.projectCreated)
   created(e: { projectId: string; userId: string }) { this.save({ kind: 'project.created', actorId: e.userId, projectId: e.projectId }); }
 
+  @OnEvent(Events.deliverySent)
+  async deliverySent(e: { deliveryId: string; projectId: string; userId: string; version: number }) {
+    const d = await this.db.delivery.findUnique({ where: { id: e.deliveryId } }).catch(() => null);
+    this.save({ kind: 'delivery.sent', actorId: e.userId, projectId: e.projectId, data: { deliveryId: e.deliveryId, title: d?.title ?? '', version: e.version } });
+  }
+
+  @OnEvent(Events.deliveryNote)
+  async deliveryNote(e: { deliveryId: string; projectId: string; assetId: string; name: string }) {
+    const d = await this.db.delivery.findUnique({ where: { id: e.deliveryId } }).catch(() => null);
+    this.save({ kind: 'delivery.note', projectId: e.projectId, assetId: e.assetId, data: { deliveryId: e.deliveryId, title: d?.title ?? '', name: e.name } });
+  }
+
+  @OnEvent(Events.deliveryDecision)
+  async deliveryDecision(e: { deliveryId: string; projectId: string; decision: string; name: string }) {
+    const d = await this.db.delivery.findUnique({ where: { id: e.deliveryId } }).catch(() => null);
+    this.save({ kind: 'delivery.decision', projectId: e.projectId, data: { deliveryId: e.deliveryId, title: d?.title ?? '', name: e.name, decision: e.decision } });
+  }
+
   @OnEvent(Events.projectStatus)
   status(e: { projectId: string; to: string; userId: string }) { this.save({ kind: 'project.status', actorId: e.userId, projectId: e.projectId, data: { to: e.to } }); }
 }
@@ -118,9 +136,12 @@ export class ActivityController {
         'comment.created': `${who} commented on ${clip}: “${d.excerpt ?? ''}”`,
         'comment.resolved': `${who} resolved a comment on ${clip}`,
         'project.created': `${who} created ${project}`,
+        'delivery.sent': `${who} sent ${d.title} (version ${d.version}) to the client`,
+        'delivery.note': `${d.name} left a note on ${d.title}`,
+        'delivery.decision': d.decision === 'approved' ? `${d.name} approved ${d.title}` : `${d.name} asked for changes on ${d.title}`,
         'project.status': `${who} set ${project} to ${String(d.to ?? '').replace(/^\w/, (c) => c.toUpperCase())}`,
       }[i.kind] ?? `${who} did something`;
-      const link = i.kind === 'user.invited' ? '#/people' : i.kind === 'trash.deleted' ? '#/trash'
+      const link = i.kind === 'user.invited' ? '#/people' : i.kind === 'trash.deleted' ? '#/trash' : i.kind.startsWith('delivery.') ? `#/deliveries/${d.deliveryId}`
         : i.shootId ? `#/shoots/${i.shootId}${i.assetId ? `?clip=${i.assetId}${d.timecode != null ? `&t=${d.timecode}` : ''}` : ''}`
         : i.projectId ? `#/projects/${i.projectId}` : '#/';
       return { id: i.id, kind: i.kind, actor: i.actorId ? { id: i.actorId, name: who } : null, text, link, createdAt: i.createdAt.toISOString(),

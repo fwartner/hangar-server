@@ -223,3 +223,25 @@ Clips in `/api/sync` carry `comments` (count); comment changes bump the clip's s
   can see; invitations only for admins. Kinds: upload.imported (one line per uploader, shoot and half hour), shoot.moved,
   share.created, trash.deleted, trash.restored, user.invited, comment.created, comment.resolved, project.created, project.status.
 - `GET /api/activity/unread` → `{ count }` (others' items since the last `POST /api/activity/seen`).
+
+## Deliveries (client review)
+
+A delivery sends chosen clips of a project to a client at a public link, `/d/<token>`, optionally with a password and
+an expiry. Clients watch, leave notes at the exact moment, and approve or ask for changes on the newest version. No account.
+
+Team (editors and up on the project's team):
+
+| | |
+| --- | --- |
+| `GET /api/deliveries?projectId=` | Deliveries in projects the user can see, with versions and notes |
+| `GET /api/deliveries/:id` | `{ id, projectId, title, message, url, hasPassword, download, expiresAt, recipients, status, sentAt, versions: [{ id, number, note, assetIds, decision, decidedBy, decisionNote, decidedAt, notes: [{ assetId, author, fromTeam, body, timecode }] }] }` |
+| `POST /api/deliveries` `{ projectId, title, message?, recipients?, password?, expiresDays?, download?, assetIds, note? }` | Clips must come from the project's shoots. Version 1 is created. Status `draft`. |
+| `PATCH /api/deliveries/:id` | Title, message, recipients, password (`""` removes), expiresDays, download |
+| `POST /api/deliveries/:id/versions` `{ assetIds, note? }` | Next version; clients can only decide on the newest |
+| `POST /api/deliveries/:id/send` | Emails the link to the recipients (when email is set up); status `sent` |
+| `POST /api/deliveries/:id/notes` `{ versionId, assetId, body, timecode? }` | Team reply, shown on the client page |
+| `DELETE /api/deliveries/:id` | The link stops working |
+
+Client (`/d/<token>`, unlock cookie when a password is set): `POST /d/<token>/notes { versionId, assetId, name, body, timecode? }`,
+`POST /d/<token>/decision { versionId, decision: approved | changes, name, note? }`, media at `/d/<token>/a/<assetId>/(poster.jpg|proxy.mp4|original)`.
+A decision emails the person who created the delivery; notes and decisions show up in the activity feed.

@@ -13,8 +13,8 @@ import { assetsOfShoot, getShoot } from '../library/serialize';
 import { DbService } from '../prisma/db.service';
 import { SettingsService } from '../settings/settings.service';
 
-const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const CSS = `*{box-sizing:border-box}html{background:#F7F7F6}body{margin:0;background:#F7F7F6;color:#1C1C1B;font:15px/1.5 -apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+export const CSS = `*{box-sizing:border-box}html{background:#F7F7F6}body{margin:0;background:#F7F7F6;color:#1C1C1B;font:15px/1.5 -apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 .n{font-variant-numeric:tabular-nums}a{color:var(--link)}
 header{min-height:60px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 32px;background:#FFFFFF;border-bottom:1px solid #E6E6E3}
 .logo{height:32px;max-width:140px;object-fit:contain;border-radius:8px;display:block}.mark{width:32px;height:32px;border-radius:8px;background:var(--accent);color:var(--on);display:grid;place-items:center;font-weight:700;font-size:11px;flex:none}
@@ -36,25 +36,25 @@ input:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,va
 button{font:inherit;height:44px;border:0;border-radius:8px;background:var(--accent);color:var(--on);font-weight:600;cursor:pointer}
 a:focus-visible,button:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 45%,transparent);outline-offset:2px}
 @media (max-width:640px){header{padding:10px 16px}.until{flex-basis:100%}main{padding:24px 16px 40px}h1{font-size:26px}.lock form{padding:24px}}`;
-type Brand = { name: string; accent: string; address: string; logo: string };
+export type Brand = { name: string; accent: string; address: string; logo: string };
 /** Readable text colour on the accent: dark on light accents, white on dark ones (WCAG relative luminance). */
-const onAccent = (hex: string) => {
+export const onAccent = (hex: string) => {
   const [r, g, b] = [1, 3, 5].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.2 ? '#1C1C1B' : '#FFFFFF';
 };
-const mark = (b: Brand) => b.logo ? `<img class="logo" src="${esc(b.logo)}" alt="${esc(b.name)}">`
+export const mark = (b: Brand) => b.logo ? `<img class="logo" src="${esc(b.logo)}" alt="${esc(b.name)}">`
   : `<span class="mark" aria-hidden="true">${esc(b.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase())}</span>`;
-const longDay = (d: Date | string) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+export const longDay = (d: Date | string) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 /** Client page shell; `bare` skips the header (password page shows the brand inside its card). */
-const page = (b: Brand, title: string, inner: string, o: { until?: Date | null; bare?: boolean } = {}) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+export const page = (b: Brand, title: string, inner: string, o: { until?: Date | null; bare?: boolean } = {}) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>${esc(title)}, ${esc(b.name)}</title><style>:root{--accent:${esc(b.accent)};--on:${onAccent(b.accent)};--link:${onAccent(b.accent) === '#FFFFFF' ? esc(b.accent) : '#1C1C1B'}}${CSS}</style></head><body>
 ${o.bare ? '' : `<header>${mark(b)}<span class="org">${esc(b.name)}</span>${o.until ? `<span class="until">Available until ${longDay(o.until)}</span>` : ''}</header>`}${inner}
 <footer>${esc(b.name)}${b.address ? `\n${esc(b.address)}` : ''}</footer></body></html>`;
-const html = (res: Response, status: number, s: string) => {
+export const html = (res: Response, status: number, s: string) => {
   res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer' });
   res.end(s);
 };
-const dur = (s: number | null) => s == null ? '' : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+export const dur = (s: number | null) => s == null ? '' : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 
 /** Public share pages (/s/:token): no account, optional password unlocked by an HMAC cookie. */
 @Public() @Controller('s')

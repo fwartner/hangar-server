@@ -10,7 +10,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .month{margin:28px 0 12px;font-size:15px;font-weight:600}.month:first-of-type{margin-top:0}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:24px 16px}
 .card{display:flex;flex-direction:column;gap:8px;text-decoration:none;color:inherit}
-.frame{position:relative;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#2A2A28}.frame img{width:100%;height:100%;object-fit:cover;display:block}
+.frame{display:block;position:relative;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#2A2A28}.frame img{width:100%;height:100%;object-fit:cover;display:block}
 .frame .len{position:absolute;right:6px;bottom:6px;padding:1px 6px;border-radius:5px;background:rgba(0,0,0,.66);color:#fff;font-size:11px}
 .card:hover .frame{box-shadow:0 0 0 2px var(--amber)}.card b{font-weight:600;display:block}.card .sub{margin:2px 0 0;display:block}
 nav{overflow-x:auto;scrollbar-width:none}nav::-webkit-scrollbar{display:none}
@@ -262,5 +262,118 @@ function listen() {
 }
 const baseRender = render;
 render = async () => { await baseRender(); listen(); };
+
+/* ---------- Deliveries: versions sent to clients, their notes and decisions ---------- */
+const STATUS = { draft: 'Draft', sent: 'Waiting for the client', approved: 'Approved', changes: 'Changes requested' };
+const statusText = (d) => `<span class="${d.status === 'approved' ? 'ok' : d.status === 'changes' ? 'bad' : 'dim'}" style="font-size:13px;font-weight:500">${STATUS[d.status] || d.status}</span>`;
+const editableProjects = () => data.projects.filter((p) => isAdmin() || ['manager', 'editor'].includes(myRole(p.teamId)));
+
+pages.deliveries = async () => (sub ? deliveryPage(sub) : deliveryList());
+
+async function deliveryList() {
+  const list = await api('/api/deliveries');
+  return `<div class="bar"><h1>Deliveries</h1>${editableProjects().length ? '<button class="btn primary" data-newdelivery="">New delivery</button>' : ''}</div>
+    <p class="lede">Cuts you send to clients. They watch, leave notes at the exact moment and approve or ask for changes, without an account.</p>
+    ${list.length ? `<div class="wrap"><table><tr><th>Delivery</th><th>Project</th><th class="r">Version</th><th>Status</th><th class="r">Notes</th><th>Sent</th></tr>
+    ${list.map((d) => { const v = d.versions[d.versions.length - 1]; const notes = d.versions.reduce((n, x) => n + x.notes.filter((y) => !y.fromTeam).length, 0);
+      return `<tr><td><a href="#/deliveries/${esc(d.id)}" style="font-weight:600;text-decoration:none">${esc(d.title)}</a></td><td>${name('projects', d.projectId)}</td>
+        <td class="r n">${v.number}</td><td>${statusText(d)}</td><td class="r n">${notes}</td><td class="n" style="color:var(--body)">${d.sentAt ? day(d.sentAt) : 'Not yet'}</td></tr>`; }).join('')}</table></div>`
+    : '<p class="dim">No deliveries yet.</p>'}`;
+}
+
+async function deliveryPage(id) {
+  let d;
+  try { d = await api('/api/deliveries/' + id); } catch (e) { return `<a class="back" href="#/deliveries">‹ Deliveries</a><p class="dim">${esc(e.message)}</p>`; }
+  const v = d.versions.find((x) => x.number === Number(query.get('v'))) || d.versions[d.versions.length - 1], p = data.projects.find((x) => x.id === d.projectId);
+  const edit = isAdmin() || ['manager', 'editor'].includes(myRole(p?.teamId));
+  const clip = (aid) => data.assets.find((a) => a.id === aid) || { id: aid, fileName: 'Clip no longer in the library' };
+  afterRender = () => {
+    for (const f of document.querySelectorAll('form[data-reply]')) f.onsubmit = async (e) => {
+      e.preventDefault(); const body = new FormData(f).get('body');
+      try { await api(`/api/deliveries/${d.id}/notes`, { method: 'POST', json: { versionId: v.id, assetId: f.dataset.reply, body } }); render(); } catch (err) { alert(err.message); }
+    };
+  };
+  return `<a class="back" href="#/deliveries">‹ Deliveries</a>
+    <div class="bar"><div style="flex:1;min-width:0"><h1>${esc(d.title)}</h1><p class="dim" style="margin:4px 0 0">${name('projects', d.projectId)}, ${statusText(d)}${d.recipients.length ? `, for ${esc(d.recipients.join(', '))}` : ''}</p></div>
+      <button class="btn" data-copy="${esc(d.url)}">Copy client link</button>
+      ${edit ? `<button class="btn" data-newversion="${esc(d.id)}">New version</button><button class="btn" data-editdelivery="${esc(d.id)}">Settings</button>
+      <button class="btn primary" data-senddelivery="${esc(d.id)}">${d.sentAt ? 'Send again' : 'Send to client'}</button><button class="btn ghost danger" data-deldelivery="${esc(d.id)}">Delete</button>` : ''}</div>
+    ${d.message ? `<p class="lede" style="white-space:pre-line">${esc(d.message)}</p>` : ''}
+    ${d.versions.length > 1 ? `<span class="seg" role="group" aria-label="Versions" style="margin-bottom:20px">${d.versions.map((x) => `<button data-page="deliveries/${esc(d.id)}?v=${x.number}" aria-pressed="${x.id === v.id}">Version ${x.number}</button>`).join('')}</span>` : ''}
+    ${v.decision ? `<p class="note" style="max-width:none">${v.decision === 'approved' ? 'Approved' : 'Changes requested'} by ${esc(v.decidedBy)} on ${when(v.decidedAt)}${v.decisionNote ? `: ${esc(v.decisionNote)}` : ''}</p>` : `<p class="dim">Version ${v.number}${v.note ? `: ${esc(v.note)}` : ''}. Waiting for the client.</p>`}
+    <div style="display:flex;flex-direction:column;gap:20px">${v.assetIds.map((aid) => { const a = clip(aid), notes = v.notes.filter((n) => n.assetId === aid);
+      return `<div class="panel" style="display:grid;grid-template-columns:240px minmax(0,1fr);gap:20px;align-items:start">
+        <a href="#/shoots/${esc(a.shootId || '')}?clip=${esc(aid)}" style="text-decoration:none;color:inherit;display:flex;flex-direction:column;gap:4px">${frame(a, a.duration ? `<span class="len n">${len(a.duration)}</span>` : '')}<span class="n" style="font-size:12px">${esc(a.fileName)}</span></a>
+        <div>${notes.length ? notes.map((n) => `<div class="comment"><header><b>${esc(n.author)}</b>${n.fromTeam ? ' <span class="dim" style="font-size:12px">team</span>' : ''}
+          ${n.timecode != null ? `<span class="tc n">${clock(n.timecode)}</span>` : ''}<span class="dim n" style="font-size:12px">${when(n.createdAt)}</span></header><div class="body">${esc(n.body)}</div></div>`).join('') : '<p class="dim" style="margin:0">No notes on this clip yet.</p>'}
+          ${edit && notes.length ? `<form class="compose" data-reply="${esc(aid)}" style="margin-top:10px"><textarea name="body" placeholder="Reply to the client" required style="min-height:52px"></textarea><div class="row"><span style="flex:1"></span><button class="btn">Reply</button></div></form>` : ''}</div></div>`; }).join('')}</div>`;
+}
+
+/** Dialog with the delivery settings and a clip picker grouped by shoot (clips from the project's shoots). */
+function deliveryDialog(title, d, projectId, withSettings, withClips, submit) {
+  const f = $('#dlgForm'), shoots = data.shoots.filter((s) => s.projectId === projectId).sort((a, b) => b.startAt.localeCompare(a.startAt));
+  const picked = new Set(d?.versions?.[d.versions.length - 1]?.assetIds || []);
+  f.innerHTML = `<h2>${esc(title)}</h2><div class="grid">
+    ${withSettings ? `${d ? '' : `<label class="full">Project<select name="projectId" id="dlvProject">${options(editableProjects(), projectId)}</select></label>`}
+      <label class="full">Title<input name="title" required value="${esc(d?.title || '')}" placeholder="Image film, cut 4"></label>
+      <label class="full">Message to the client<textarea name="message" placeholder="Here is the new cut with your notes from Monday.">${esc(d?.message || '')}</textarea></label>
+      <label class="full">Client emails<input name="recipients" value="${esc((d?.recipients || []).join(', '))}" placeholder="jana@client.de, ops@client.de"></label>
+      <label>Password (optional)<input name="password" type="password" autocomplete="new-password" placeholder="${d?.hasPassword ? 'Unchanged' : ''}"></label>
+      <label>Expires after (days)<input name="expiresDays" type="number" min="0" value="" placeholder="${d?.expiresAt ? 'Unchanged' : 'Never'}"></label>
+      <label class="check full"><input type="checkbox" name="download" ${d ? (d.download ? 'checked' : '') : 'checked'}> Clients may download the originals</label>` : ''}
+    ${withClips ? `<div class="full"><label style="margin-bottom:6px">Clips</label><div id="dlvClips" style="max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px 12px">${clipPicker(projectId, picked)}</div></div>
+      <label class="full">Note on this version (optional)<input name="note" placeholder="Shorter opener, new music"></label>` : ''}
+  </div><p class="err" id="dlgErr"></p><div class="actions"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">${esc(submit)}</button></div>`;
+  const sel = $('#dlvProject'); if (sel) sel.onchange = () => { $('#dlvClips').innerHTML = clipPicker(sel.value, new Set()); };
+  const dlg = $('#dlg'); dlg.showModal();
+  return new Promise((done) => { dlg.onclose = () => {
+    if (dlg.returnValue !== 'ok') return done(null);
+    const fd = new FormData(f), out = Object.fromEntries(fd);
+    out.assetIds = fd.getAll('clip'); out.download = fd.get('download') === 'on';
+    done(out);
+  }; });
+}
+function clipPicker(projectId, picked) {
+  const shoots = data.shoots.filter((s) => s.projectId === projectId).sort((a, b) => b.startAt.localeCompare(a.startAt));
+  if (!shoots.length) return '<p class="dim" style="margin:4px 0">This project has no shoots yet. File footage into it from the library first.</p>';
+  return shoots.map((s) => `<p style="margin:8px 0 4px;font-weight:600;font-size:13px">${esc(s.name)} <span class="dim n" style="font-weight:400">${day(s.startAt)}</span></p>`
+    + data.assets.filter((a) => a.shootId === s.id).map((a) => `<label class="check"><input type="checkbox" name="clip" value="${esc(a.id)}" ${picked.has(a.id) ? 'checked' : ''}> <span class="n">${esc(a.fileName)}</span> <span class="dim n">${len(a.duration)}${a.rating ? ', ' + '★'.repeat(a.rating) : ''}</span></label>`).join('')).join('');
+}
+
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  const d = b.dataset;
+  try {
+    if (d.newdelivery !== undefined) {
+      const projectId = editableProjects()[0]?.id;
+      const v = await deliveryDialog('New delivery', null, projectId, true, true, 'Create');
+      if (!v) return;
+      const out = await api('/api/deliveries', { method: 'POST', json: { projectId: v.projectId, title: v.title, message: v.message, recipients: v.recipients,
+        password: v.password || undefined, expiresDays: v.expiresDays ? Number(v.expiresDays) : undefined, download: v.download, assetIds: v.assetIds, note: v.note } });
+      return go('deliveries/' + out.id);
+    }
+    if (d.newversion) {
+      const cur = await api('/api/deliveries/' + d.newversion);
+      const v = await deliveryDialog('New version', cur, cur.projectId, false, true, 'Add version');
+      if (!v) return;
+      await api(`/api/deliveries/${cur.id}/versions`, { method: 'POST', json: { assetIds: v.assetIds, note: v.note } });
+      return go('deliveries/' + cur.id);
+    }
+    if (d.editdelivery) {
+      const cur = await api('/api/deliveries/' + d.editdelivery);
+      const v = await deliveryDialog('Delivery settings', cur, cur.projectId, true, false, 'Save');
+      if (!v) return;
+      await api('/api/deliveries/' + cur.id, { method: 'PATCH', json: { title: v.title, message: v.message, recipients: v.recipients, download: v.download,
+        ...(v.password ? { password: v.password } : {}), ...(v.expiresDays !== '' ? { expiresDays: Number(v.expiresDays) } : {}) } });
+      return render();
+    }
+    if (d.senddelivery) {
+      if (!confirm('Email the client link to the recipients now?')) return;
+      await api(`/api/deliveries/${d.senddelivery}/send`, { method: 'POST' }); return render();
+    }
+    if (d.deldelivery) { if (!confirm('Delete this delivery? The client link stops working.')) return; await api('/api/deliveries/' + d.deldelivery, { method: 'DELETE' }); return go('deliveries'); }
+    if (d.copy) { await navigator.clipboard?.writeText(d.copy); b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy client link'; }, 1500); }
+  } catch (err) { alert(err.message); }
+});
 
 render();

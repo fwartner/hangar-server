@@ -16,4 +16,7 @@ export const Events = {
   commentResolved: 'comment.resolved', // { commentId, assetId, shootId, userId }
   projectCreated: 'project.created', // { projectId, userId }
   projectStatus: 'project.status', // { projectId, from, to, userId }
+  deliverySent: 'delivery.sent', // { deliveryId, projectId, userId, version }
+  deliveryNote: 'delivery.note', // { deliveryId, projectId, versionId, assetId, name }
+  deliveryDecision: 'delivery.decision', // { deliveryId, projectId, versionId, decision, name, note }
 } as const;
