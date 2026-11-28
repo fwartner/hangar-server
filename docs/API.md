@@ -17,14 +17,52 @@ Web admin for all of this: `/admin`.
 
 | Method | Path | Body | Returns |
 |---|---|---|---|
-| GET | `/api/health` | – | `{ ok: true, needsSetup: false, version }` |
+| GET | `/api/health` | – | `{ ok: true, needsSetup, version, name }` (`needsSetup`: first-run setup wizard not finished; `name`: workspace name) |
 | POST | `/api/login` | `{ email, password, device }` | `{ token, user }` |
 | GET | `/api/me` | – | `{ user, teams: [{ id, name, role }], devices: [{ id, name, lastSeen, current }] }` |
 | PATCH | `/api/me` | `{ name?, email?, password?, currentPassword }` (current password needed for email/password) | User |
 | DELETE | `/api/devices/:id` | – | 204 (signs that device out) |
 
 `User = { id, name, email, role: "admin"|"member", mustChangePassword }`. One token per device. Changing your
-password signs out your other devices.
+password signs out your other devices. Passwords need `security.passwordMinLength` characters (default 10); with
+`security.sessionDays` set, tokens unused for that long stop working (401).
+
+## Settings and first-run setup
+
+Everything an admin can change lives in one registry (`src/settings/registry.ts`). Each setting has a `key`,
+`group`, `type` (`string|number|boolean|enum|list`), `default`, validation, `secret`, an optional env var and a
+description. **Environment wins:** if the setting's env var is set (non-empty) it is used and the setting is
+read-only (`locked: true`, `source: "environment"`). Otherwise a value saved by an admin (`source: "database"`), else
+the default. Secrets are stored AES-256-GCM encrypted (key from `HANGAR_SECRET_KEY`, else generated into
+`<data>/secret.key`, mode 0600) and the API only ever returns `{ set: true|false }` for them.
+
+| Method | Path | Body | Who | Returns |
+|---|---|---|---|---|
+| GET | `/api/admin/settings` | – | admin | `{ groups: [{ id, label, settings: Setting[] }] }` |
+| PATCH | `/api/admin/settings` | `{ "<key>": value, … }`; `null` resets to the default, `""` clears a secret | admin | same as GET; 400 `{ error, errors: { "<key>": message } }` and nothing saved if any key is invalid, unknown or locked |
+| POST | `/api/admin/settings/email/test` | – | admin | `{ ok, to, provider }` (test mail to you); 400 if email is not configured, 502 with the provider's error |
+| GET | `/api/workspace` | – | signed in | `{ name, logo, accentColor, publicUrl, ingest: { webdav, smb }, uploads: { maxFileBytes }, passwordMinLength, shares: { expiryDays, requirePassword, allowDownloads }, mcp }` |
+| GET | `/api/setup` | – | admin | `{ needsSetup, step, steps, checks: { library, cache, ingest: { path, ok, free \| error }, database: { ok, version \| error } } }` |
+| POST | `/api/setup` | `{ step: "workspace"\|"storage"\|"email"\|"team"\|"done" }` or `{ completed: true }` | admin | same as GET; `completed` makes `needsSetup` false |
+
+`Setting = { key, group, type, label, description, default, value, source: "default"|"database"|"environment", locked,
+env, secret?, options?, min?, max?, multiline?, hint?, updatedAt, updatedBy }`. A successful PATCH emits
+`settings.changed` `{ keys, userId }`; changes apply at once (no restart).
+
+| Group | Keys (env var) |
+|---|---|
+| workspace | `workspace.name`, `workspace.publicUrl` (`HANGAR_PUBLIC_URL`), `workspace.logo` (https or data:image URL), `workspace.accentColor`, `workspace.emailLanguage` (`en`\|`de`), `workspace.businessAddress` |
+| storage | `storage.freePath` (`HANGAR_FREE_PATH`, empty = library), `storage.trashDays` (`HANGAR_TRASH_DAYS`) |
+| import | `import.shootGapHours` (`HANGAR_SHOOT_GAP_HOURS`), `import.shootGapKm` (`HANGAR_SHOOT_GAP_KM`), `import.proxyHeight` (`HANGAR_PROXY_HEIGHT`), `import.concurrency` (`HANGAR_IMPORT_CONCURRENCY`), `import.ingestSettleSeconds` (`HANGAR_INGEST_SETTLE`), `import.webdavAddress`, `import.smbAddress` (display only) |
+| uploads | `uploads.maxFileGb` (0 = no limit; bigger uploads get 413) |
+| shares | `shares.expiryDays` (default when `expiresDays` is not sent), `shares.requirePassword`, `shares.allowDownloads` (off: every link is view-only), `shares.watermark` |
+| security | `security.sessionDays`, `security.passwordMinLength` |
+| team | `team.invitesEnabled` (invitation email on `POST /api/users`), `team.defaultRole` (when `role` is not sent) |
+| email | `email.provider` (`none`\|`postmark`\|`smtp`, `HANGAR_EMAIL_PROVIDER`), `email.postmarkToken` (secret, `HANGAR_POSTMARK_TOKEN`), `email.smtpHost`, `email.smtpPort`, `email.smtpUser`, `email.smtpPassword` (secret) (`HANGAR_SMTP_*`), `email.fromAddress` (`HANGAR_EMAIL_FROM`), `email.senderName`, `email.notifications` (`share.created`, `trash.deleted`, `import.failed`) |
+| integrations | `integrations.mcpEnabled` (`HANGAR_MCP`) |
+
+The setup wizard's own state (`setup.completed`, `setup.step`) is changed only through `/api/setup`. Installs that
+already had users when they upgraded start with the wizard completed.
 
 ## Organization
 
@@ -125,7 +163,7 @@ Files dropped into the server's `/ingest` folder are imported the same way.
 
 | Method | Path | Body | Returns |
 |---|---|---|---|
-| POST | `/api/shares` | `{ shootId, minRating?: 0..5, expiresDays?: number\|null, password?: string, download: "none"\|"proxy"\|"original" }` | Share `{ token, url, shootId, minRating, expiresAt, hasPassword, download, created }` |
+| POST | `/api/shares` | `{ shootId, minRating?: 0..5, expiresDays?: number\|null (default `shares.expiryDays`), password?: string (required with `shares.requirePassword`), download: "none"\|"proxy"\|"original" (forced to "none" when `shares.allowDownloads` is off) }` | Share `{ token, url, shootId, minRating, expiresAt, hasPassword, download, created }` |
 | GET | `/api/shares` | – | Share[] |
 | DELETE | `/api/shares/:token` | – | 204 |
 | GET | `/s/:token` | public, no auth (password form if set) | HTML page |
