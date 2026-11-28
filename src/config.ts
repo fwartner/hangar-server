@@ -21,6 +21,8 @@ export const config = {
   shootGapKm: Number(env.HANGAR_SHOOT_GAP_KM ?? 5),
   /** Seconds a file in /ingest must stay unchanged before import (card copies in progress). */
   ingestSettle: Number(env.HANGAR_INGEST_SETTLE ?? 10),
+  /** Days deleted footage stays restorable in the Trash before it is removed for good. */
+  trashDays: Number(env.HANGAR_TRASH_DAYS ?? 30),
   proxyHeight: Number(env.HANGAR_PROXY_HEIGHT ?? 1080),
   adminEmail: env.HANGAR_ADMIN_EMAIL ?? 'admin@hangar.local',
   adminPassword: env.HANGAR_ADMIN_PASSWORD ?? '',

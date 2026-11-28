@@ -255,3 +255,71 @@ test('teams, clients, projects and who sees what', async () => {
   assert.equal((await api('/api/teams/' + team.id, { method: 'DELETE' })).status, 204);
   assert.equal((await fetch(`${base}/admin`)).headers.get('content-type'), 'text/html; charset=utf-8');
 });
+
+test('delete footage to the Trash, restore it, purge it, and who may delete', async () => {
+  token = admin;
+  let all = await (await api('/api/sync?since=0')).json();
+  const nov = all.shoots.find((s: any) => s.startAt.startsWith('2026-11-05'));
+  const oct = all.shoots.find((s: any) => s.startAt.startsWith('2026-10-19'));
+  const jul = all.shoots.find((s: any) => s.startAt.startsWith('2026-07-02'));
+  const phone = all.assets.find((a: any) => a.fileName === 'IMG_8018.MOV');
+  const libFile = join(dir, 'library', phone.relPath);
+  assert.ok(existsSync(libFile));
+
+  // people without rights cannot delete (and cannot even see Inbox footage of others)
+  const team = await (await api('/api/teams', { method: 'POST', json: { name: 'Edit suite' } })).json();
+  const project = await (await api('/api/projects', { method: 'POST', json: { name: 'Coast', teamId: team.id } })).json();
+  await api(`/api/shoots/${oct.id}`, { method: 'PATCH', json: { projectId: project.id } });
+  const ed = await (await api('/api/users', { method: 'POST', json: { name: 'Ed', email: 'ed@example.com', password: viewerPw } })).json();
+  await api(`/api/teams/${team.id}/members/${ed.id}`, { method: 'PUT', json: { role: 'editor' } });
+  const edToken = (await login('ed@example.com', viewerPw)).token;
+  token = edToken;
+  assert.equal((await api(`/api/assets/${phone.id}`, { method: 'DELETE' })).status, 404); // Inbox of someone else
+  assert.equal((await api(`/api/shoots/${oct.id}`, { method: 'DELETE' })).status, 403); // editor
+  token = admin;
+  await api(`/api/teams/${team.id}/members/${ed.id}`, { method: 'PUT', json: { role: 'manager' } });
+
+  // delete one clip: gone everywhere, file in the Trash
+  const before = (await (await api('/api/sync?since=0')).json()).seq;
+  assert.equal((await api(`/api/assets/${phone.id}`, { method: 'DELETE' })).status, 204);
+  const delta = await (await api(`/api/sync?since=${before}`)).json();
+  assert.ok(delta.deleted.some((d: any) => d.entity === 'asset' && d.id === phone.id));
+  assert.equal(delta.shoots.find((s: any) => s.id === nov.id).assetCount, 1);
+  assert.ok(!existsSync(libFile));
+  assert.equal((await api(`/api/assets/${phone.id}/poster.jpg`)).status, 404);
+  let trash = await (await api('/api/trash')).json();
+  assert.equal(trash[0].kind, 'clips');
+  assert.equal(trash[0].label, 'IMG_8018.MOV');
+
+  // restore it: same file, same id, poster back
+  assert.equal((await api(`/api/trash/${trash[0].id}/restore`, { method: 'POST' })).status, 200);
+  assert.ok(existsSync(libFile));
+  assert.equal((await api(`/api/assets/${phone.id}/poster.jpg`)).status, 200);
+  assert.equal((await (await api('/api/trash')).json()).length, 0);
+
+  // a manager deletes a whole shoot of their team, then restores it
+  token = edToken;
+  assert.equal((await api(`/api/shoots/${oct.id}`, { method: 'DELETE' })).status, 204);
+  trash = await (await api('/api/trash')).json(); // managers see what they deleted
+  assert.equal(trash.length, 1);
+  assert.equal(trash[0].kind, 'shoot');
+  token = admin;
+  all = await (await api('/api/sync?since=0')).json();
+  assert.ok(!all.shoots.some((s: any) => s.id === oct.id));
+  token = edToken;
+  await api(`/api/trash/${trash[0].id}/restore`, { method: 'POST' });
+  token = admin;
+  all = await (await api('/api/sync?since=0')).json();
+  assert.equal(all.shoots.find((s: any) => s.id === oct.id).projectId, project.id);
+
+  // admin deletes a shoot and empties it from the Trash: files are gone for good
+  const julFile = join(dir, 'library', all.assets.find((a: any) => a.shootId === jul.id).relPath);
+  await api(`/api/shoots/${jul.id}`, { method: 'DELETE' });
+  const entry = (await (await api('/api/trash')).json())[0];
+  token = edToken;
+  assert.equal((await api(`/api/trash/${entry.id}`, { method: 'DELETE' })).status, 403);
+  token = admin;
+  assert.equal((await api(`/api/trash/${entry.id}`, { method: 'DELETE' })).status, 204);
+  assert.ok(!existsSync(julFile));
+  assert.ok(!existsSync(join(dir, 'library', '.trash', entry.id)));
+});
