@@ -14,19 +14,42 @@ import { DbService } from '../prisma/db.service';
 import { SettingsService } from '../settings/settings.service';
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const CSS = `body{margin:0;background:#0B0C0E;color:#E9ECEF;font:15px/1.5 -apple-system,system-ui,sans-serif}
-main{max-width:1180px;margin:0 auto;padding:40px 24px}h1{font-size:28px;margin:0}
-.meta{font:13px ui-monospace,SFMono-Regular,monospace;color:#959CA4;margin:6px 0 28px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:20px}
-figure{margin:0;position:relative}.wm{position:absolute;inset:0 0 auto 0;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;pointer-events:none;font:600 22px system-ui,sans-serif;color:rgba(255,255,255,.35);text-shadow:0 1px 3px rgba(0,0,0,.5);transform:rotate(-12deg)}
-footer{margin-top:40px;font-size:12px;color:#959CA4;white-space:pre-line}video,img{width:100%;aspect-ratio:16/9;object-fit:cover;background:#15171A;display:block}
-figcaption{display:flex;justify-content:space-between;gap:8px;font:12px ui-monospace,SFMono-Regular,monospace;color:#C9CDD2;padding-top:6px}
-a{color:var(--accent)}form{display:flex;gap:8px;margin-top:24px}input,button{font:inherit;padding:10px 12px;border-radius:8px;border:1px solid #2A2E33;background:#15171A;color:#E9ECEF}
-button{background:var(--accent);color:#0B0C0E;border:0;font-weight:600;cursor:pointer}`;
-type Brand = { name: string; accent: string; address: string };
-const page = (b: Brand, title: string, inner: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex"><title>${esc(title)} · ${esc(b.name)}</title><style>:root{--accent:${esc(b.accent)}}${CSS}</style></head><body><main>${inner}
-<footer>${esc(b.name)}${b.address ? `\n${esc(b.address)}` : ''}</footer></main></body></html>`;
+const CSS = `*{box-sizing:border-box}html{background:#F7F7F6}body{margin:0;background:#F7F7F6;color:#1C1C1B;font:15px/1.5 -apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.n{font-variant-numeric:tabular-nums}a{color:var(--link)}
+header{min-height:60px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 32px;background:#FFFFFF;border-bottom:1px solid #E6E6E3}
+.logo{height:32px;max-width:140px;object-fit:contain;border-radius:8px;display:block}.mark{width:32px;height:32px;border-radius:8px;background:var(--accent);color:var(--on);display:grid;place-items:center;font-weight:700;font-size:11px;flex:none}
+.org{font-weight:600;flex:1}.until{font-size:13px;color:#6E6E6A}
+main{max-width:1080px;margin:0 auto;padding:40px 32px 56px}h1{font-size:32px;font-weight:600;line-height:1.2;margin:0}
+.meta{color:#6E6E6A;margin:6px 0 28px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:28px 20px}
+figure{margin:0;position:relative}.wm{position:absolute;inset:0 0 auto 0;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;pointer-events:none;font-weight:600;font-size:22px;color:rgba(255,255,255,.45);transform:rotate(-12deg)}
+video,img.still{width:100%;aspect-ratio:16/9;object-fit:cover;background:#ECECE9;display:block;border-radius:12px}
+figcaption{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-top:10px;font-size:14px}
+figcaption b{font-weight:600;overflow-wrap:anywhere}figcaption small{display:block;font-size:13px;color:#6E6E6A}figcaption a{font-weight:500;font-size:13px;white-space:nowrap}
+footer{padding:24px 32px 32px;text-align:center;font-size:12px;color:#6E6E6A;white-space:pre-line}
+.lock{min-height:calc(100vh - 80px);display:flex;align-items:center;justify-content:center;padding:40px 16px}
+.lock form{width:100%;max-width:400px;padding:32px;border-radius:12px;background:#FFFFFF;border:1px solid #E6E6E3;display:flex;flex-direction:column;gap:18px}
+.lock .who{display:flex;align-items:center;gap:12px;font-weight:600}.lock h1{font-size:24px}.lock p{margin:0;color:#6E6E6A}
+label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:500;color:#3A3A38}
+input{font:inherit;height:44px;padding:0 12px;border-radius:8px;border:1px solid #D6D6D3;background:#FFFFFF;color:#1C1C1B;outline:none}
+input:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
+button{font:inherit;height:44px;border:0;border-radius:8px;background:var(--accent);color:var(--on);font-weight:600;cursor:pointer}
+a:focus-visible,button:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 45%,transparent);outline-offset:2px}
+@media (max-width:640px){header{padding:10px 16px}.until{flex-basis:100%}main{padding:24px 16px 40px}h1{font-size:26px}.lock form{padding:24px}}`;
+type Brand = { name: string; accent: string; address: string; logo: string };
+/** Readable text colour on the accent: dark on light accents, white on dark ones (WCAG relative luminance). */
+const onAccent = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.2 ? '#1C1C1B' : '#FFFFFF';
+};
+const mark = (b: Brand) => b.logo ? `<img class="logo" src="${esc(b.logo)}" alt="${esc(b.name)}">`
+  : `<span class="mark" aria-hidden="true">${esc(b.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase())}</span>`;
+const longDay = (d: Date | string) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+/** Client page shell; `bare` skips the header (password page shows the brand inside its card). */
+const page = (b: Brand, title: string, inner: string, o: { until?: Date | null; bare?: boolean } = {}) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>${esc(title)}, ${esc(b.name)}</title><style>:root{--accent:${esc(b.accent)};--on:${onAccent(b.accent)};--link:${onAccent(b.accent) === '#FFFFFF' ? esc(b.accent) : '#1C1C1B'}}${CSS}</style></head><body>
+${o.bare ? '' : `<header>${mark(b)}<span class="org">${esc(b.name)}</span>${o.until ? `<span class="until">Available until ${longDay(o.until)}</span>` : ''}</header>`}${inner}
+<footer>${esc(b.name)}${b.address ? `\n${esc(b.address)}` : ''}</footer></body></html>`;
 const html = (res: Response, status: number, s: string) => {
   res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer' });
   res.end(s);
@@ -40,7 +63,7 @@ export class PublicShareController {
   constructor(private readonly db: DbService, private readonly settings: SettingsService) {}
 
   private brand = (): Brand => ({ name: this.settings.get('workspace.name'), accent: this.settings.get('workspace.accentColor'),
-    address: this.settings.get('workspace.businessAddress') });
+    address: this.settings.get('workspace.businessAddress'), logo: this.settings.get('workspace.logo') });
   /** Admins can switch downloads off for every link at once. */
   private download = (s: Share) => (this.settings.get('shares.allowDownloads') ? s.download : 'none');
 
@@ -68,20 +91,22 @@ export class PublicShareController {
   async view(@Param('token') token: string, @Req() req: Request, @Res() res: Response) {
     let share;
     try { share = await this.load(req, token); } catch (e: any) {
-      return html(res, 404, page(this.brand(), 'Link not available', `<h1>Link not available</h1><p class="meta">${esc(e.message)}</p>`));
+      return html(res, 404, page(this.brand(), 'Link not available', `<main><h1>Link not available</h1><p class="meta">${esc(e.message)}. Ask the person who sent it for a new one.</p></main>`));
     }
     const { s, unlocked } = share;
     const shoot = (await getShoot(this.db, s.shootId))!;
-    if (!unlocked) return html(res, 401, page(this.brand(), shoot.name, `<h1>${esc(shoot.name)}</h1><p class="meta">This shoot is password protected.</p>
-      <form method="post" action="/s/${esc(s.token)}"><label>Password <input type="password" name="password" required autofocus></label><button>Open</button></form>`));
+    const b = this.brand();
+    if (!unlocked) return html(res, 401, page(b, shoot.name, `<main class="lock"><form method="post" action="/s/${esc(s.token)}"><span class="who">${mark(b)}${esc(b.name)}</span>
+      <div style="display:flex;flex-direction:column;gap:8px"><h1>${esc(shoot.name)}</h1><p>This shoot is protected. Enter the password from your email or from ${esc(b.name)}.</p></div>
+      <label>Password<input type="password" name="password" required autofocus autocomplete="current-password"></label><button>Open shoot</button></form></main>`, { bare: true }));
     const base = `/s/${esc(s.token)}/a`, dl = this.download(s), wm = this.settings.get('shares.watermark');
     const items = (await this.clipsOf(s)).map((a) => `<figure>${a.kind === 'video' && a.hasProxy
       ? `<video controls preload="none" playsinline poster="${base}/${a.id}/poster.jpg" src="${base}/${a.id}/proxy.mp4"></video>`
-      : `<img loading="lazy" alt="" src="${base}/${a.id}/poster.jpg">`}${wm ? `<span class="wm">${esc(wm)}</span>` : ''}
-      <figcaption><span>${esc(a.camera.roll)} · ${esc(a.fileName)}</span><span>${dur(a.duration)}${dl !== 'none'
-        ? ` · <a href="${base}/${a.id}/${dl === 'original' ? 'original' : 'proxy.mp4'}" download>Download</a>` : ''}</span></figcaption></figure>`).join('');
-    const cams = shoot.cameras.map((c) => `${c.roll} ${c.make} ${c.model}`).join(' · ');
-    html(res, 200, page(this.brand(), shoot.name, `<h1>${esc(shoot.name)}</h1><p class="meta">${esc(shoot.startAt.slice(0, 10))} · ${esc(cams)}</p><div class="grid">${items || '<p>No clips.</p>'}</div>`));
+      : `<img class="still" loading="lazy" alt="" src="${base}/${a.id}/poster.jpg">`}${wm ? `<span class="wm">${esc(wm)}</span>` : ''}
+      <figcaption><span><b>${esc(a.fileName)}</b><small class="n">${[`${a.camera.make} ${a.camera.model}`.trim(), dur(a.duration)].filter(Boolean).map(esc).join(', ')}</small></span>${dl !== 'none'
+        ? `<a href="${base}/${a.id}/${dl === 'original' ? 'original' : 'proxy.mp4'}" download>Download</a>` : ''}</figcaption></figure>`).join('');
+    const cams = shoot.cameras.map((c) => `${c.make} ${c.model}`.trim()).join(', ');
+    html(res, 200, page(b, shoot.name, `<main><h1>${esc(shoot.name)}</h1><p class="meta">${esc(longDay(shoot.startAt))}${cams ? `, filmed on ${esc(cams)}` : ''}</p><div class="grid">${items || '<p class="meta">There are no clips in this share yet.</p>'}</div></main>`, { until: s.expiresAt }));
   }
 
   @Post(':token') @HttpCode(303)
