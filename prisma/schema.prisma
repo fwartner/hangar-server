@@ -379,3 +379,30 @@ model Task {
   @@index([projectId])
   @@map("tasks")
 }
+
+/// A planned shoot day with its call sheet: call time, location, crew, gear and shot list.
+model ShootDay {
+  id          String   @id @default(uuid(7))
+  projectId   String   @map("project_id")
+  /// YYYY-MM-DD
+  date        String
+  title       String
+  callTime    String?  @map("call_time")
+  wrapTime    String?  @map("wrap_time")
+  location    String   @default("")
+  address     String   @default("")
+  notes       String   @default("")
+  /// [{ userId?, name, role, call? }]
+  crew        Json     @default("[]")
+  /// [{ item, who?, packed }]
+  gear        Json     @default("[]")
+  /// [{ shot, camera?, lens?, time?, notes?, done }]
+  shots       Json     @default("[]")
+  createdById String?  @map("created_by")
+  sentAt      DateTime? @map("sent_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([date])
+  @@map("shoot_days")
+}

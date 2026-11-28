@@ -8,7 +8,7 @@ import { type Brand, type Content, renderHtml, renderText } from './layout';
 import { type Mail, sendPostmark, sendSmtp } from './mailer';
 
 type Tpl = { subject: string; heading: string; paragraphs: string[]; button?: [label: string, urlVar: string]; footnote?: string };
-const T: Record<'en' | 'de', Record<'test' | 'invite' | 'share' | 'deleted' | 'failed' | 'mention' | 'delivery' | 'decision' | 'task', Tpl>> = {
+const T: Record<'en' | 'de', Record<'test' | 'invite' | 'share' | 'deleted' | 'failed' | 'mention' | 'delivery' | 'decision' | 'task' | 'callsheet', Tpl>> = {
   en: {
     test: { subject: 'Test email from {name}', heading: 'Email works', paragraphs: ['This is a test from {name}. It was sent with {providerLabel} to {to}.', 'Invitations, share links and alerts will arrive like this.'] },
     invite: { subject: 'You have been invited to {name}', heading: 'Welcome to {name}', paragraphs: ['An account was created for you ({to}).', 'Your admin gives you a temporary password. After the first sign-in you choose your own.'], button: ['Sign in', 'url'] },
@@ -17,6 +17,7 @@ const T: Record<'en' | 'de', Record<'test' | 'invite' | 'share' | 'deleted' | 'f
     failed: { subject: 'Import failed: {file}', heading: 'An import failed', paragraphs: ['Hangar could not import {file}.', '{error}'], button: ['Open server page', 'url'], footnote: 'You get this because you are an admin.' },
     delivery: { subject: '{title} is ready for your review', heading: '{title}', paragraphs: ['{message}', 'Watch it, leave notes at the exact moment, and approve or ask for changes on the page.'], button: ['Watch and review', 'link'], footnote: 'Sent by {name}.' },
     decision: { subject: '{who} {verb} {title}', heading: '{who} {verb} version {version}', paragraphs: ['{title}', '{note}'], button: ['Open the delivery', 'url'], footnote: 'You get this because you created this delivery.' },
+    callsheet: { subject: 'Call sheet: {title}, {date}', heading: '{title}', paragraphs: ['{date}{call}', '{location}', '{role}', '{notes}'], button: ['Open the call sheet', 'url'], footnote: 'You get this because you are on the crew.' },
     task: { subject: 'New task: {title}', heading: '{who} gave you a task', paragraphs: ['{title}', '{project}{due}'], button: ['Open the board', 'url'], footnote: 'You get this because a task in Hangar is assigned to you.' },
     mention: { subject: '{who} mentioned you on {clip}', heading: '{who} mentioned you', paragraphs: ['On {clip} in "{shoot}"{at}:', '{body}'], button: ['Open the clip', 'link'], footnote: 'You get this because someone mentioned you in Hangar.' },
   },
@@ -28,6 +29,7 @@ const T: Record<'en' | 'de', Record<'test' | 'invite' | 'share' | 'deleted' | 'f
     failed: { subject: 'Import fehlgeschlagen: {file}', heading: 'Ein Import ist fehlgeschlagen', paragraphs: ['Hangar konnte {file} nicht importieren.', '{error}'], button: ['Server-Seite öffnen', 'url'], footnote: 'Du bekommst diese E-Mail, weil du Admin bist.' },
     delivery: { subject: '{title} ist bereit zur Abnahme', heading: '{title}', paragraphs: ['{message}', 'Schau es dir an, hinterlasse Notizen an der genauen Stelle und gib frei oder wünsche Änderungen.'], button: ['Ansehen und prüfen', 'link'], footnote: 'Gesendet von {name}.' },
     decision: { subject: '{who} {verb} {title}', heading: '{who} {verb} Version {version}', paragraphs: ['{title}', '{note}'], button: ['Lieferung öffnen', 'url'], footnote: 'Du bekommst diese E-Mail, weil du diese Lieferung angelegt hast.' },
+    callsheet: { subject: 'Dispo: {title}, {date}', heading: '{title}', paragraphs: ['{date}{call}', '{location}', '{role}', '{notes}'], button: ['Dispo öffnen', 'url'], footnote: 'Du bekommst diese E-Mail, weil du im Team für diesen Drehtag bist.' },
     task: { subject: 'Neue Aufgabe: {title}', heading: '{who} hat dir eine Aufgabe gegeben', paragraphs: ['{title}', '{project}{due}'], button: ['Board öffnen', 'url'], footnote: 'Du bekommst diese E-Mail, weil dir in Hangar eine Aufgabe zugewiesen wurde.' },
     mention: { subject: '{who} hat dich bei {clip} erwähnt', heading: '{who} hat dich erwähnt', paragraphs: ['Bei {clip} in „{shoot}“{at}:', '{body}'], button: ['Clip öffnen', 'link'], footnote: 'Du bekommst diese E-Mail, weil dich jemand in Hangar erwähnt hat.' },
   },
@@ -134,6 +136,26 @@ export class EmailService {
       const verb = e.decision === 'approved' ? (de ? 'hat freigegeben:' : 'approved') : (de ? 'wünscht Änderungen an' : 'asked for changes on');
       await this.send(creator.email, 'decision', { who: e.name, verb, title: d.title, note: e.note,
         version: String(d.versions.find((v) => v.id === e.versionId)?.number ?? ''), url: `${this.settings.get('workspace.publicUrl')}/admin#/deliveries/${d.id}` });
+    })());
+  }
+
+  /** Call sheets go to crew members with an account, whatever their notification settings: they asked to be on set. */
+  @OnEvent(Events.shootDayChanged)
+  callSheet(e: { shootDayId: string; change: string; to?: string[] }) {
+    if (e.change !== 'sent' || !e.to?.length || !this.configured()) return;
+    this.quietly((async () => {
+      const d = await this.db.shootDay.findUnique({ where: { id: e.shootDayId } });
+      if (!d) return;
+      const de = this.settings.get('workspace.emailLanguage') === 'de';
+      const date = new Date(d.date + 'T12:00:00').toLocaleDateString(de ? 'de-DE' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      const crew = d.crew as { userId?: string | null; role?: string; call?: string | null }[];
+      for (const u of await this.db.user.findMany({ where: { id: { in: e.to }, active: true } })) {
+        const me = crew.find((c) => c.userId === u.id);
+        const call = me?.call ?? d.callTime;
+        await this.send(u.email, 'callsheet', { title: d.title, date, call: call ? (de ? `, Call ${call}` : `, call ${call}`) : '',
+          location: [d.location, d.address].filter(Boolean).join(', '), role: me?.role ? (de ? `Deine Rolle: ${me.role}` : `Your role: ${me.role}`) : '',
+          notes: d.notes.slice(0, 800), url: `${this.settings.get('workspace.publicUrl')}/admin#/schedule/${d.id}` });
+      }
     })());
   }
 

@@ -16,6 +16,10 @@ nav{display:flex;gap:2px;flex:1;min-width:0}
 nav button,.side button{height:34px;display:flex;align-items:center;background:none;border:0;color:var(--dim);font:inherit;padding:0 12px;border-radius:8px;cursor:pointer;white-space:nowrap}
 nav button:hover,.side button:hover{color:var(--text)}
 nav button[aria-current=page],.side button[aria-current=page]{background:var(--fill);color:var(--text);font-weight:600}
+.more{position:relative}.more summary{height:34px;display:flex;align-items:center;gap:4px;padding:0 9px;border-radius:8px;color:var(--dim);cursor:pointer;list-style:none;white-space:nowrap}.more summary::after{content:'▾';font-size:10px}
+.more summary::-webkit-details-marker{display:none}.more summary[aria-current=page]{background:var(--fill);color:var(--text);font-weight:600}.more summary:hover{color:var(--text)}
+.more[open]>div{position:fixed;margin-top:4px;min-width:160px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:4px;display:flex;flex-direction:column;box-shadow:0 8px 24px rgba(28,28,27,.12);z-index:10}
+.more[open]>div button{justify-content:flex-start}
 .who{display:flex;align-items:center;gap:8px;margin-left:auto}
 .me{height:34px;display:flex;align-items:center;gap:8px;background:none;border:0;padding:0 8px 0 2px;border-radius:8px;font:inherit;font-size:13px;color:var(--body);cursor:pointer;white-space:nowrap}
 .me[aria-current=page]{background:var(--fill);color:var(--text)}
@@ -328,11 +332,13 @@ async function render() {
   }
   if (!me) { try { await load(); } catch { return; } }
   if (me.user.mustChangePassword) page = 'account';
-  const tabs = ['shoots', 'projects', 'board', 'deliveries', 'clients', 'teams', 'activity', ...(isAdmin() ? ['users'] : []), 'trash', 'account', 'server', ...(isAdmin() ? ['settings'] : [])];
+  const tabs = ['shoots', 'projects', 'board', 'schedule', 'deliveries', 'clients', 'teams', 'activity', ...(isAdmin() ? ['users'] : []), 'trash', 'account', 'server', ...(isAdmin() ? ['settings'] : [])];
   if (page === 'people') page = 'users';
   if (!tabs.includes(page) && page !== 'search') page = 'shoots';
-  const LABELS = { users: 'People', activity: 'Activity' + (unread ? ` <span class="badge n">${unread}</span>` : '') };
-  app.innerHTML = `<header><span class="brand">${ws.logo ? `<img src="${esc(ws.logo)}" alt="">` : ''}<strong>${esc(ws.name || 'Hangar')}</strong></span><nav aria-label="Main">${tabs.filter((t) => t !== 'account').map((t) => `<button data-page="${t}" ${t === page ? 'aria-current="page"' : ''}>${LABELS[t] || t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</nav>
+  const LABELS = { shoots: 'Library', users: 'People', activity: 'Activity' + (unread ? ` <span class="badge n">${unread}</span>` : '') };
+  app.innerHTML = `<header><span class="brand">${ws.logo ? `<img src="${esc(ws.logo)}" alt="">` : ''}<strong>${esc(ws.name || 'Hangar')}</strong></span><nav aria-label="Main">${(() => { const MORE = ['teams', 'users', 'trash', 'server', 'settings'], btn = (t) => `<button data-page="${t}" ${t === page ? 'aria-current="page"' : ''}>${LABELS[t] || t[0].toUpperCase() + t.slice(1)}</button>`;
+      const main = tabs.filter((t) => t !== 'account' && !MORE.includes(t)), more = tabs.filter((t) => MORE.includes(t));
+      return main.map(btn).join('') + (more.length ? `<details class="more"><summary ${more.includes(page) ? 'aria-current="page"' : ''}>${more.includes(page) ? (LABELS[page] || page[0].toUpperCase() + page.slice(1)) : 'More'}</summary><div>${more.map(btn).join('')}</div></details>` : ''); })()}</nav>
     <form class="find" id="findForm" role="search"><input name="q" type="search" placeholder="Search footage" aria-label="Search footage" value="${esc(page === 'search' ? query.get('q') || '' : '')}"></form>
     <span class="who"><button class="me" data-page="account" ${page === 'account' ? 'aria-current="page"' : ''} aria-label="Your account, ${esc(me.user.name)}"><span class="ini">${initials(me.user.name || me.user.email)}</span><span>${esc(me.user.name)}</span></button><button class="btn ghost" id="signout">Sign out</button></span></header><main id="main"><p class="dim">Loading</p></main>`;
   if (wizardActive()) { $('nav').style.display = 'none'; $('#main').innerHTML = await wizard(); return; }

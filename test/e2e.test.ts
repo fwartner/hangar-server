@@ -490,3 +490,48 @@ test('task board: create, assign team members only, move between columns, task f
   token = admin;
   assert.equal((await api('/api/tasks/' + t2.id, { method: 'DELETE' })).status, 204);
 });
+
+test('schedule: shoot days with call sheets, validation, crew and gear conflicts, activity, rights', async () => {
+  token = admin;
+  const lib = await (await api('/api/sync?since=0')).json();
+  const project = lib.projects[0];
+  const me = await (await api('/api/me')).json();
+  const other = await (await api('/api/projects', { method: 'POST', json: { name: 'Dolomites reel', teamId: project.teamId } })).json();
+
+  assert.equal((await api('/api/schedule', { method: 'POST', json: { projectId: project.id, title: 'Pick-ups', date: '4 Dec' } })).status, 400);
+  assert.equal((await api('/api/schedule', { method: 'POST', json: { projectId: project.id, title: 'Pick-ups', date: '2026-12-04', callTime: '7:30' } })).status, 400);
+  const a = await (await api('/api/schedule', { method: 'POST', json: { projectId: project.id, title: 'Pick-ups', date: '2026-12-04', callTime: '07:30', wrapTime: '13:00',
+    location: 'Harbour office, Pier 3', crew: [{ name: 'Admin', role: 'Director', userId: me.user.id }, { name: '' }], gear: [{ item: 'DJI Mavic 4 Pro', who: 'JS' }],
+    shots: [{ shot: 'Harbour master at desk, wide', camera: 'A FX3', lens: '24 mm', time: '08:00' }, { shot: 'Reveal over terminal', camera: 'B Mavic 4', time: '25:00' }] } })).status;
+  assert.equal(a, 400, 'shot times are checked too');
+  const day1 = await (await api('/api/schedule', { method: 'POST', json: { projectId: project.id, title: 'Pick-ups', date: '2026-12-04', callTime: '07:30',
+    location: 'Harbour office, Pier 3', crew: [{ name: 'Admin', role: 'Director', userId: me.user.id }, { name: '' }], gear: [{ item: 'DJI Mavic 4 Pro', who: 'JS' }],
+    shots: [{ shot: 'Harbour master at desk, wide', camera: 'A FX3', time: '08:00' }] } })).json();
+  assert.equal(day1.crew.length, 1, 'empty rows are dropped');
+  assert.deepEqual(day1.conflicts, []);
+  const day2 = await (await api('/api/schedule', { method: 'POST', json: { projectId: other.id, title: 'Seceda sunrise', date: '2026-12-04',
+    crew: [{ name: 'Admin', role: 'Drone', userId: me.user.id }], gear: [{ item: 'dji mavic 4 pro' }] } })).json();
+  assert.deepEqual(day2.conflicts.sort(), ['Admin is also on “Pick-ups”', 'DJI Mavic 4 Pro is also booked for “Pick-ups”'.replace('DJI Mavic 4 Pro', 'dji mavic 4 pro')].sort());
+  assert.equal((await (await api('/api/schedule/' + day1.id)).json()).conflicts.length, 2, 'both days see the clash');
+
+  const month = await (await api('/api/schedule?from=2026-12-01&to=2026-12-31')).json();
+  assert.deepEqual(month.map((d: any) => d.title).sort(), ['Pick-ups', 'Seceda sunrise']);
+  assert.equal((await (await api('/api/schedule?from=2026-11-01&to=2026-11-30')).json()).length, 0);
+  const done = await (await api('/api/schedule/' + day1.id, { method: 'PATCH', json: { shots: [{ ...day1.shots[0], done: true }] } })).json();
+  assert.equal(done.shots[0].done, true);
+  const sent = await (await api(`/api/schedule/${day1.id}/send`, { method: 'POST' })).json();
+  assert.equal(sent.sentTo, 1);
+  assert.ok(sent.sentAt);
+  const feed = (await (await api('/api/activity')).json()).items;
+  assert.ok(feed.some((i: any) => i.kind === 'shootday.planned' && i.text.includes('planned Pick-ups on 4 Dec') && i.link === `#/schedule/${day1.id}`));
+  assert.ok(feed.some((i: any) => i.kind === 'shootday.sent'));
+
+  // Someone outside the team sees nothing.
+  const pw = randomUUID();
+  await api('/api/users', { method: 'POST', json: { name: 'Olga Outside', email: 'olga@example.com', password: pw } });
+  token = (await login('olga@example.com', pw)).token;
+  assert.equal((await (await api('/api/schedule')).json()).length, 0);
+  assert.equal((await api('/api/schedule/' + day1.id)).status, 404);
+  token = admin;
+  assert.equal((await api('/api/schedule/' + day2.id, { method: 'DELETE' })).status, 204);
+});
