@@ -245,3 +245,17 @@ Team (editors and up on the project's team):
 Client (`/d/<token>`, unlock cookie when a password is set): `POST /d/<token>/notes { versionId, assetId, name, body, timecode? }`,
 `POST /d/<token>/decision { versionId, decision: approved | changes, name, note? }`, media at `/d/<token>/a/<assetId>/(poster.jpg|proxy.mp4|original)`.
 A decision emails the person who created the delivery; notes and decisions show up in the activity feed.
+
+## Board (tasks)
+
+Each project has a board with four columns: `todo`, `doing`, `review`, `done`. Everyone on the project's team sees it;
+editors and up change it.
+
+| | |
+| --- | --- |
+| `GET /api/tasks?projectId=&assignee=me` | `[{ id, projectId, title, notes, status, position, assigneeId, dueOn, shootId, assetId, timecode, createdBy, createdAt, updatedAt }]` |
+| `POST /api/tasks` `{ projectId, title, notes?, status?, assigneeId?, dueOn? }` or `{ assetId, title, timecode? }` | A task about a clip takes the clip's project. Assignees must be on the team. New tasks go to the end of their column. |
+| `PATCH /api/tasks/:id` | Any field; moving a card sends `{ status, position }` with a position between its new neighbours |
+| `DELETE /api/tasks/:id` | |
+
+Assigning someone emails them (notification kind `task.assigned`); created, assigned and finished tasks show up in the activity feed.

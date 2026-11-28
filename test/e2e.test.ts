@@ -450,3 +450,43 @@ test('deliveries: versions, client page with password, notes, approval, team rep
   assert.equal((await api('/api/deliveries/' + d.id, { method: 'DELETE' })).status, 204);
   assert.equal((await fetch(base + path, { headers: { cookie } })).status, 404, 'deleted deliveries stop working');
 });
+
+test('task board: create, assign team members only, move between columns, task from a clip, activity, rights', async () => {
+  token = admin;
+  const lib = await (await api('/api/sync?since=0')).json();
+  const clip = lib.assets.find((a: any) => a.fileName === 'DJI_0830.MP4');
+  const shoot = lib.shoots.find((s: any) => s.id === clip.shootId);
+  const team = lib.teams.find((t: any) => t.id === lib.projects.find((p: any) => p.id === shoot.projectId).teamId);
+  const outsider = (await (await api('/api/users')).json()).find((u: any) => !team.members.some((m: any) => m.userId === u.id) && u.role !== 'admin');
+  const member = team.members[0];
+
+  assert.equal((await api('/api/tasks', { method: 'POST', json: { projectId: shoot.projectId, title: '' } })).status, 400);
+  assert.equal((await api('/api/tasks', { method: 'POST', json: { projectId: shoot.projectId, title: 'Grade drone shots', assigneeId: outsider.id } })).status, 400, 'only team members');
+  const t1 = await (await api('/api/tasks', { method: 'POST', json: { projectId: shoot.projectId, title: 'Grade drone shots', assigneeId: member.userId, dueOn: '2026-12-04' } })).json();
+  const t2 = await (await api('/api/tasks', { method: 'POST', json: { projectId: shoot.projectId, title: 'Music licence' } })).json();
+  assert.equal(t1.status, 'todo');
+  assert.ok(t2.position > t1.position, 'new tasks go to the end of the column');
+  assert.equal((await api('/api/tasks/' + t1.id, { method: 'PATCH', json: { dueOn: 'next week' } })).status, 400);
+  const moved = await (await api('/api/tasks/' + t2.id, { method: 'PATCH', json: { status: 'doing', position: 0.5 } })).json();
+  assert.equal(moved.status, 'doing');
+  const fromClip = await (await api('/api/tasks', { method: 'POST', json: { assetId: clip.id, title: 'Stabilise the end', timecode: 1.2 } })).json();
+  assert.equal(fromClip.projectId, shoot.projectId);
+  assert.equal(fromClip.shootId, shoot.id);
+  assert.equal((await api('/api/tasks/' + t1.id, { method: 'PATCH', json: { status: 'done' } })).status, 200);
+
+  const board = await (await api('/api/tasks?projectId=' + shoot.projectId)).json();
+  assert.deepEqual(board.map((t: any) => t.title).sort(), ['Grade drone shots', 'Music licence', 'Stabilise the end']);
+  const feed = (await (await api('/api/activity')).json()).items;
+  assert.ok(feed.some((i: any) => i.kind === 'task.done' && i.text.endsWith('finished “Grade drone shots”') && i.link === `#/board?project=${shoot.projectId}`));
+  assert.ok(feed.some((i: any) => i.kind === 'task.created' && i.text.includes('for ')));
+
+  // A viewer on the team sees the board but cannot change it; someone outside sees nothing.
+  const viewerPw = randomUUID();
+  const v = await (await api('/api/users', { method: 'POST', json: { name: 'Vera Viewer', email: 'vera@example.com', password: viewerPw } })).json();
+  await api(`/api/teams/${team.id}/members/${v.id}`, { method: 'PUT', json: { role: 'viewer' } });
+  token = (await login('vera@example.com', viewerPw)).token;
+  assert.equal((await (await api('/api/tasks?projectId=' + shoot.projectId)).json()).length, 3);
+  assert.equal((await api('/api/tasks/' + t2.id, { method: 'PATCH', json: { status: 'done' } })).status, 403);
+  token = admin;
+  assert.equal((await api('/api/tasks/' + t2.id, { method: 'DELETE' })).status, 204);
+});

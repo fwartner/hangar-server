@@ -158,6 +158,7 @@ async function loadComments() {
       ${c.resolved ? '<span class="dim" style="font-size:12px">Resolved</span>' : ''}</header>
     <div class="body">${withMentions(c.body)}</div>
     <div class="tools">${c.parentId ? '' : `<button class="btn ghost" data-reply="${c.id}|${esc(c.author?.name || '')}">Reply</button>`}
+      ${!c.parentId && edit && current.shoot.projectId ? `<button class="btn ghost" data-maketask="${c.id}">Make task</button>` : ''}
       ${!c.parentId && edit ? `<button class="btn ghost" data-resolve="${c.id}|${!c.resolved}">${c.resolved ? 'Reopen' : 'Resolve'}</button>` : ''}
       ${c.author?.id === me.user.id || isAdmin() ? `<button class="btn ghost danger" data-delcomment="${c.id}">Delete</button>` : ''}</div></div>`;
   box.innerHTML = top.length ? top.map((c) => one(c) + current.comments.filter((r) => r.parentId === c.id).map(one).join('')).join('')
@@ -373,6 +374,102 @@ document.addEventListener('click', async (e) => {
     }
     if (d.deldelivery) { if (!confirm('Delete this delivery? The client link stops working.')) return; await api('/api/deliveries/' + d.deldelivery, { method: 'DELETE' }); return go('deliveries'); }
     if (d.copy) { await navigator.clipboard?.writeText(d.copy); b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy client link'; }, 1500); }
+  } catch (err) { alert(err.message); }
+});
+
+/* ---------- Board: a project's tasks in four columns, drag to move ---------- */
+const COLUMNS = [['todo', 'To do'], ['doing', 'Doing'], ['review', 'Review'], ['done', 'Done']];
+const teamOf = (projectId) => data.teams.find((t) => t.id === data.projects.find((p) => p.id === projectId)?.teamId);
+const memberName = (id) => data.users.find((u) => u.id === id)?.name || teamOf(boardProject)?.members.find((m) => m.userId === id)?.name || '';
+let boardProject = '', boardTasks = [];
+document.head.insertAdjacentHTML('beforeend', `<style>
+.board{display:grid;grid-template-columns:repeat(4,minmax(220px,1fr));gap:14px;overflow-x:auto;align-items:start}
+.col{background:var(--fill);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;min-height:120px}.col.over{box-shadow:inset 0 0 0 2px var(--amber)}
+.col h2{font-size:13px;display:flex;justify-content:space-between;align-items:center;padding:2px 4px}.col h2 span{color:var(--dim);font-weight:400}
+.task{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:grab;display:flex;flex-direction:column;gap:6px;font-size:13px}
+.task b{font-weight:600;font-size:14px}.task .meta{display:flex;gap:8px;align-items:center;color:var(--dim);font-size:12px}.task.dragging{opacity:.4}
+.task .ini{width:22px;height:22px;font-size:10px;margin-left:auto}
+@media (max-width:720px){.board{grid-template-columns:repeat(4,minmax(240px,80vw))}}</style>`);
+
+pages.board = async () => {
+  const visible = data.projects;
+  if (!visible.length) return '<h1>Board</h1><p class="dim">Create a project first; every project has its own board.</p>';
+  boardProject = query.get('project') && visible.some((p) => p.id === query.get('project')) ? query.get('project') : boardProject || visible[0].id;
+  boardTasks = await api('/api/tasks?projectId=' + boardProject);
+  const p = visible.find((x) => x.id === boardProject), edit = isAdmin() || ['manager', 'editor'].includes(myRole(p.teamId));
+  afterRender = () => {
+    $('#boardProject').onchange = (e) => go('board?project=' + e.target.value);
+    if (edit) dragAndDrop();
+  };
+  return `<div class="bar"><h1>Board</h1><select id="boardProject" aria-label="Project" style="width:auto;min-width:200px">${options(visible, boardProject)}</select></div>
+    <div class="board">${COLUMNS.map(([id, label]) => { const list = boardTasks.filter((t) => t.status === id).sort((a, b) => a.position - b.position);
+      return `<section class="col" data-col="${id}"><h2>${label} <span class="n">${list.length}</span></h2>${list.map((t) => card(t, edit)).join('')}
+        ${edit ? `<button class="btn ghost" data-newtask="${id}" style="justify-content:flex-start">Add a task</button>` : ''}</section>`; }).join('')}</div>`;
+};
+
+function card(t, edit) {
+  const who = t.assigneeId ? memberName(t.assigneeId) : '', late = t.dueOn && t.status !== 'done' && t.dueOn < new Date().toISOString().slice(0, 10);
+  return `<article class="task" data-task="${esc(t.id)}" ${edit ? 'draggable="true"' : ''} tabindex="0"><b>${esc(t.title)}</b>
+    ${t.notes ? `<span class="dim" style="white-space:pre-line">${esc(t.notes.slice(0, 140))}</span>` : ''}
+    <span class="meta">${t.dueOn ? `<span class="n ${late ? 'bad' : ''}">${day(t.dueOn)}</span>` : ''}${t.assetId ? `<a href="#/shoots/${esc(t.shootId)}?clip=${esc(t.assetId)}${t.timecode != null ? '&t=' + t.timecode : ''}" draggable="false">Open clip</a>` : ''}
+    ${who ? `<span class="ini" title="${esc(who)}">${initials(who)}</span>` : ''}</span></article>`;
+}
+
+/** HTML5 drag and drop between and within columns; the new position sits between the neighbours. */
+function dragAndDrop() {
+  let dragged = null;
+  for (const el of document.querySelectorAll('.task')) {
+    el.ondragstart = (e) => { dragged = el; el.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; };
+    el.ondragend = () => { el.classList.remove('dragging'); document.querySelectorAll('.col').forEach((c) => c.classList.remove('over')); };
+  }
+  for (const col of document.querySelectorAll('.col')) {
+    col.ondragover = (e) => { e.preventDefault(); col.classList.add('over'); };
+    col.ondragleave = () => col.classList.remove('over');
+    col.ondrop = async (e) => {
+      e.preventDefault(); if (!dragged) return;
+      const cards = [...col.querySelectorAll('.task')].filter((c) => c !== dragged);
+      const after = cards.find((c) => e.clientY < c.getBoundingClientRect().top + c.offsetHeight / 2);
+      const pos = (el) => boardTasks.find((t) => t.id === el?.dataset.task)?.position;
+      const before = after ? cards[cards.indexOf(after) - 1] : cards[cards.length - 1];
+      const a = pos(before), b = pos(after);
+      const position = a == null && b == null ? 1 : a == null ? b - 1 : b == null ? a + 1 : (a + b) / 2;
+      try { await api('/api/tasks/' + dragged.dataset.task, { method: 'PATCH', json: { status: col.dataset.col, position } }); } catch (err) { alert(err.message); }
+      render();
+    };
+  }
+}
+
+async function taskForm(t) {
+  const team = teamOf(boardProject), people = [...(team?.members || [])].map((m) => ({ id: m.userId, name: m.name || memberName(m.userId) }));
+  return form(t.id ? 'Task' : 'New task', [
+    { key: 'title', label: 'Title', value: t.title || '', full: true, required: true },
+    { key: 'notes', label: 'Notes', type: 'textarea', value: t.notes || '', full: true },
+    { key: 'status', label: 'Column', type: 'select', options: COLUMNS.map(([id, l]) => `<option value="${id}" ${id === t.status ? 'selected' : ''}>${l}</option>`).join('') },
+    { key: 'assigneeId', label: 'Who', type: 'select', options: options(people, t.assigneeId, 'Nobody yet') },
+    { key: 'dueOn', label: 'Due', type: 'date', value: t.dueOn || '' }], t.id ? 'Save' : 'Add task');
+}
+
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('button,article.task'); if (!b) return;
+  const d = b.dataset;
+  try {
+    if (d.newtask) {
+      const v = await taskForm({ status: d.newtask }); if (!v) return;
+      await api('/api/tasks', { method: 'POST', json: { projectId: boardProject, ...v, assigneeId: v.assigneeId || null, dueOn: v.dueOn || null } }); return render();
+    }
+    if (d.task && !e.target.closest('a')) {
+      const t = boardTasks.find((x) => x.id === d.task); if (!t) return;
+      const p = data.projects.find((x) => x.id === t.projectId);
+      if (!(isAdmin() || ['manager', 'editor'].includes(myRole(p?.teamId)))) return;
+      const v = await taskForm(t);
+      if (v) { await api('/api/tasks/' + t.id, { method: 'PATCH', json: { ...v, assigneeId: v.assigneeId || null, dueOn: v.dueOn || null } }); return render(); }
+      return;
+    }
+    if (d.maketask) {
+      const c = current?.comments.find((x) => x.id === d.maketask); if (!c) return;
+      await api('/api/tasks', { method: 'POST', json: { assetId: current.clip.id, title: c.body.slice(0, 200), timecode: c.timecode } });
+      b.textContent = 'Task made'; b.disabled = true;
+    }
   } catch (err) { alert(err.message); }
 });
 
