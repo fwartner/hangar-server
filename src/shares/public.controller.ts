@@ -14,28 +14,29 @@ import { DbService } from '../prisma/db.service';
 import { SettingsService } from '../settings/settings.service';
 
 export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-export const CSS = `*{box-sizing:border-box}html{background:#F7F7F6}body{margin:0;background:#F7F7F6;color:#1C1C1B;font:15px/1.5 -apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+export const CSS = `:root{color-scheme:dark;--page:#121211;--surface:#1D1D1C;--line:#2E2E2C;--row:#262624;--fill:#282826;--input:#3C3C39;--text:#EDEDE9;--body:#C6C6C0;--dim:#8D8D87;--ok:#62C48A}
+*{box-sizing:border-box}html{background:var(--page)}body{margin:0;background:var(--page);color:var(--text);font:15px/1.5 -apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 .n{font-variant-numeric:tabular-nums}a{color:var(--link)}
-header{min-height:60px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 32px;background:#FFFFFF;border-bottom:1px solid #E6E6E3}
-.logo{height:32px;max-width:140px;object-fit:contain;border-radius:8px;display:block}.mark{width:32px;height:32px;border-radius:8px;background:var(--accent);color:var(--on);display:grid;place-items:center;font-weight:700;font-size:11px;flex:none}
-.org{font-weight:600;flex:1}.until{font-size:13px;color:#6E6E6A}
-main{max-width:1080px;margin:0 auto;padding:40px 32px 56px}h1{font-size:32px;font-weight:600;line-height:1.2;margin:0}
-.meta{color:#6E6E6A;margin:6px 0 28px}
+header{min-height:56px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 32px;background:#191918;border-bottom:1px solid var(--line)}
+.logo{height:28px;max-width:140px;object-fit:contain;border-radius:6px;display:block}.mark{width:28px;height:28px;border-radius:7px;background:var(--accent);color:var(--on);display:grid;place-items:center;font-weight:700;font-size:11px;flex:none}
+.org{font-weight:600;flex:1}.until{font-size:13px;color:var(--dim)}
+main{max-width:1180px;margin:0 auto;padding:36px 32px 56px}h1{font-size:26px;font-weight:600;line-height:1.2;margin:0;letter-spacing:-.01em}
+.meta{color:var(--dim);margin:6px 0 28px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:28px 20px}
 figure{margin:0;position:relative}.wm{position:absolute;inset:0 0 auto 0;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;pointer-events:none;font-weight:600;font-size:22px;color:rgba(255,255,255,.45);transform:rotate(-12deg)}
-video,img.still{width:100%;aspect-ratio:16/9;object-fit:cover;background:#ECECE9;display:block;border-radius:12px}
+video,img.still{width:100%;aspect-ratio:16/9;object-fit:cover;background:#000;display:block;border-radius:8px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
 figcaption{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-top:10px;font-size:14px}
-figcaption b{font-weight:600;overflow-wrap:anywhere}figcaption small{display:block;font-size:13px;color:#6E6E6A}figcaption a{font-weight:500;font-size:13px;white-space:nowrap}
-footer{padding:24px 32px 32px;text-align:center;font-size:12px;color:#6E6E6A;white-space:pre-line}
+figcaption b{font-weight:600;overflow-wrap:anywhere}figcaption small{display:block;font-size:13px;color:var(--dim)}figcaption a{font-weight:500;font-size:13px;white-space:nowrap}
+footer{padding:24px 32px 32px;text-align:center;font-size:12px;color:var(--dim);white-space:pre-line}
 .lock{min-height:calc(100vh - 80px);display:flex;align-items:center;justify-content:center;padding:40px 16px}
-.lock form{width:100%;max-width:400px;padding:32px;border-radius:12px;background:#FFFFFF;border:1px solid #E6E6E3;display:flex;flex-direction:column;gap:18px}
-.lock .who{display:flex;align-items:center;gap:12px;font-weight:600}.lock h1{font-size:24px}.lock p{margin:0;color:#6E6E6A}
-label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:500;color:#3A3A38}
-input{font:inherit;height:44px;padding:0 12px;border-radius:8px;border:1px solid #D6D6D3;background:#FFFFFF;color:#1C1C1B;outline:none}
+.lock form{width:100%;max-width:400px;padding:32px;border-radius:12px;background:var(--surface);border:1px solid var(--line);display:flex;flex-direction:column;gap:18px}
+.lock .who{display:flex;align-items:center;gap:12px;font-weight:600}.lock h1{font-size:22px}.lock p{margin:0;color:var(--dim)}
+label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:500;color:var(--body)}
+input{font:inherit;height:42px;padding:0 12px;border-radius:7px;border:1px solid var(--line);background:var(--page);color:var(--text);outline:none}
 input:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
-button{font:inherit;height:44px;border:0;border-radius:8px;background:var(--accent);color:var(--on);font-weight:600;cursor:pointer}
-a:focus-visible,button:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 45%,transparent);outline-offset:2px}
-@media (max-width:640px){header{padding:10px 16px}.until{flex-basis:100%}main{padding:24px 16px 40px}h1{font-size:26px}.lock form{padding:24px}}`;
+button{font:inherit;height:42px;border:0;border-radius:7px;background:var(--accent);color:var(--on);font-weight:600;cursor:pointer}button:hover{filter:brightness(1.08)}
+a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (max-width:640px){header{padding:10px 16px}.until{flex-basis:100%}main{padding:24px 16px 40px}h1{font-size:22px}.lock form{padding:24px}}`;
 export type Brand = { name: string; accent: string; address: string; logo: string };
 /** Readable text colour on the accent: dark on light accents, white on dark ones (WCAG relative luminance). */
 export const onAccent = (hex: string) => {
@@ -47,7 +48,7 @@ export const mark = (b: Brand) => b.logo ? `<img class="logo" src="${esc(b.logo)
 export const longDay = (d: Date | string) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 /** Client page shell; `bare` skips the header (password page shows the brand inside its card). */
 export const page = (b: Brand, title: string, inner: string, o: { until?: Date | null; bare?: boolean } = {}) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex"><title>${esc(title)}, ${esc(b.name)}</title><style>:root{--accent:${esc(b.accent)};--on:${onAccent(b.accent)};--link:${onAccent(b.accent) === '#FFFFFF' ? esc(b.accent) : '#1C1C1B'}}${CSS}</style></head><body>
+<meta name="robots" content="noindex"><title>${esc(title)}, ${esc(b.name)}</title><style>:root{--accent:${esc(b.accent)};--on:${onAccent(b.accent)};--link:${onAccent(b.accent) === '#FFFFFF' ? '#EDEDE9' : esc(b.accent)}}${CSS}</style></head><body>
 ${o.bare ? '' : `<header>${mark(b)}<span class="org">${esc(b.name)}</span>${o.until ? `<span class="until">Available until ${longDay(o.until)}</span>` : ''}</header>`}${inner}
 <footer>${esc(b.name)}${b.address ? `\n${esc(b.address)}` : ''}</footer></body></html>`;
 export const html = (res: Response, status: number, s: string) => {
