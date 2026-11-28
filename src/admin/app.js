@@ -12,7 +12,9 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .card{display:flex;flex-direction:column;gap:8px;text-decoration:none;color:inherit}
 .frame{display:block;position:relative;aspect-ratio:16/9;border-radius:6px;overflow:hidden;background:#000;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}.frame img{width:100%;height:100%;object-fit:cover;display:block}
 .frame .len{position:absolute;right:6px;bottom:6px;padding:1px 6px;border-radius:5px;background:rgba(0,0,0,.66);color:#fff;font-size:11px}
-.card:hover .frame,.card:focus-visible .frame{box-shadow:0 0 0 2px var(--amber)}.card:focus-visible{outline:0}.card b{font-weight:600;display:block}.card .sub{margin:2px 0 0;display:block}
+.card{position:relative}.card:hover .frame,.card:focus-visible .frame,.card.on .frame{box-shadow:0 0 0 2px var(--amber)}
+.pick{position:absolute;top:8px;left:8px;z-index:2;width:18px;height:18px;margin:0;accent-color:var(--amber);opacity:0;cursor:pointer}.card:hover .pick,.pick:checked,.pick:focus-visible{opacity:1}
+.pickbar{position:sticky;top:12px;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 20px;padding:10px 14px;border-radius:10px;background:var(--surface);border:1px solid var(--input);box-shadow:var(--shadow)}.card:focus-visible{outline:0}.card b{font-weight:600;display:block}.card .sub{margin:2px 0 0;display:block}
 nav{overflow-x:auto;scrollbar-width:none}nav::-webkit-scrollbar{display:none}
 .shoot{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:28px;align-items:start}
 .back{display:inline-block;margin-bottom:12px;color:var(--dim);text-decoration:none;font-size:13px}.back:hover{color:var(--text)}
@@ -36,7 +38,7 @@ dl.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0;font-siz
 .mention{font-weight:600}
 .compose{display:flex;flex-direction:column;gap:8px}.compose textarea{min-height:64px}.compose .row{display:flex;align-items:center;gap:8px}
 .feed{display:flex;flex-direction:column}.feed a{display:flex;gap:16px;padding:12px 0;border-bottom:1px solid var(--row);text-decoration:none;color:inherit}
-.feed a:hover{background:var(--row)}.feed time{width:56px;flex:none;color:var(--dim);font-size:13px}
+.feed a:hover{background:var(--row)}.feed a.new span{font-weight:600}.feed a.new time{color:var(--amber)}.feed a.new time::before{content:'';display:inline-block;width:6px;height:6px;border-radius:3px;background:var(--amber);margin:0 6px 1px 0}.feed time{width:68px;flex:none;color:var(--dim);font-size:13px}
 .results h2{margin:28px 0 12px}
 @media (max-width:1000px){.shoot{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:860px){.find{order:2;flex:1 0 100%}.find input{width:100%}}
@@ -56,22 +58,56 @@ const tableView = pages.shoots;
 /* ---------- Library ---------- */
 pages.shoots = () => (sub ? shootPage(sub) : library());
 
+/* Library selection: pick shoots on their posters, then move, deliver or trash them together. */
+const picked = new Set();
+function drawPick() {
+  for (const id of picked) if (!data.shoots.some((s) => s.id === id)) picked.delete(id);
+  const bar = $('#pickBar'); if (!bar) return;
+  const list = data.shoots.filter((s) => picked.has(s.id)), size = list.reduce((t, s) => t + (s.size || 0), 0), clips = list.reduce((t, s) => t + s.assetCount, 0);
+  const one = new Set(list.map((s) => s.projectId)).size === 1 && list[0]?.projectId;
+  bar.innerHTML = list.length ? `<div class="pickbar"><b>${list.length} ${list.length === 1 ? 'shoot' : 'shoots'} selected</b><span class="dim n">${clips} clips, ${bytes(size)}</span><span style="flex:1"></span>
+    <select id="pickMove" aria-label="Move to" style="width:auto;min-width:180px"><option value="">Move to…</option><option value="inbox">Inbox</option>${options(editableProjects())}</select>
+    <button class="btn primary" id="pickDeliver" ${one ? '' : 'disabled title="Pick shoots from one project"'}>Create delivery</button>
+    ${list.every(canDelete) ? '<button class="btn danger" id="pickTrash">Move to Trash</button>' : ''}<button class="btn ghost" id="pickClear">Clear</button></div>` : '';
+  document.querySelectorAll('.card').forEach((c) => c.classList.toggle('on', picked.has(c.querySelector('.pick')?.dataset.pick)));
+  const mv = $('#pickMove'); if (mv) mv.onchange = () => mv.value && act(async () => {
+    for (const s of list) await api('/api/shoots/' + s.id, { method: 'PATCH', json: { projectId: mv.value === 'inbox' ? null : mv.value } }); picked.clear(); });
+}
+document.addEventListener('click', async (e) => {
+  const pick = e.target.closest('.pick');
+  if (pick) { e.preventDefault(); e.stopPropagation(); const id = pick.dataset.pick; if (picked.has(id)) picked.delete(id); else picked.add(id); setTimeout(() => { pick.checked = picked.has(id); }); return drawPick(); }
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.lib) { picked.clear(); return go('shoots' + ({ all: '', inbox: '?project=inbox', mine: '?mine=1' })[b.dataset.lib]); }
+  if (b.id === 'pickClear') { picked.clear(); return drawPick(); }
+  if (b.id === 'pickTrash') { const list = data.shoots.filter((s) => picked.has(s.id));
+    return confirm(`Move ${list.length} ${list.length === 1 ? 'shoot' : 'shoots'} to the Trash? They disappear from every app and can be restored from the Trash.`)
+      && act(async () => { for (const s of list) await api('/api/shoots/' + s.id, { method: 'DELETE' }); picked.clear(); }); }
+  if (b.id === 'pickDeliver') { const list = data.shoots.filter((s) => picked.has(s.id));
+    presetClips = data.assets.filter((a) => picked.has(a.shootId)).map((a) => a.id); presetProject = list[0].projectId;
+    b.dataset.newdelivery = ''; }
+}, true);
+let presetClips = [], presetProject = null;
+
 function library() {
-  const view = localStorage.getItem('hangar.view') || 'grid', filter = query.get('project') || '';
+  const view = localStorage.getItem('hangar.view') || 'grid', filter = query.get('project') || '', mine = query.get('mine') === '1';
+  const inboxN = data.shoots.filter((s) => !s.projectId).length, tab = mine ? 'mine' : filter === 'inbox' ? 'inbox' : filter ? '' : 'all';
   const toggle = `<div class="bar"><h1>Library</h1>
-    <select id="libProject" aria-label="Show" style="width:auto;min-width:180px">${options([{ id: 'inbox', name: 'Inbox' }, ...data.projects], filter, 'All footage')}</select>
+    <span class="seg" role="group" aria-label="Show"><button data-lib="all" aria-pressed="${tab === 'all'}">All footage</button><button data-lib="inbox" aria-pressed="${tab === 'inbox'}">Inbox${inboxN ? ` <span class="n">${inboxN}</span>` : ''}</button><button data-lib="mine" aria-pressed="${tab === 'mine'}">Mine</button></span>
+    <select id="libProject" aria-label="Project" style="width:auto;min-width:180px">${options(data.projects, filter === 'inbox' ? '' : filter, 'Any project')}</select>
     <span class="seg" role="group" aria-label="View"><button data-view="grid" aria-pressed="${view === 'grid'}">Grid</button><button data-view="list" aria-pressed="${view === 'list'}">List</button></span></div>`;
   afterRender = () => { $('#libProject').onchange = (e) => go('shoots' + (e.target.value ? '?project=' + e.target.value : '')); };
   if (view === 'list') return toggle + tableView().replace(/<div class="bar"><h1>Shoots<\/h1>/, '<div class="bar"><h2>Shoots</h2>');
   let rows = [...data.shoots].sort((a, b) => b.startAt.localeCompare(a.startAt));
   if (filter === 'inbox') rows = rows.filter((s) => !s.projectId); else if (filter) rows = rows.filter((s) => s.projectId === filter);
+  if (mine) rows = rows.filter((s) => s.createdBy === me.user.id);
+  afterRender = ((prev) => () => { prev?.(); drawPick(); })(afterRender);
   if (!rows.length) return toggle + `<p class="dim">No footage here yet. Upload from the Mac or iPhone app, or drop card dumps into the ingest folder.</p>`;
   const months = new Map();
   for (const s of rows) { const k = new Date(s.startAt).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }); months.set(k, [...(months.get(k) || []), s]); }
   const clips = data.assets.filter((a) => rows.some((s) => s.id === a.shootId)), sum = (k) => rows.reduce((t, s) => t + (s[k] || 0), 0);
   const stats = `<div class="stat"><div><b>${rows.length}</b><span>${rows.length === 1 ? 'shoot' : 'shoots'}</span></div><div><b>${clips.length}</b><span>clips</span></div>
     <div><b>${new Set(clips.map(camName)).size}</b><span>cameras</span></div><div><b>${len(sum('runtime'))}</b><span>footage</span></div><div><b>${bytes(sum('size'))}</b><span>on disk</span></div></div>`;
-  return toggle + stats + [...months].map(([m, list]) => `<h2 class="month">${esc(m)}<span class="n">${list.length} ${list.length === 1 ? 'shoot' : 'shoots'}, ${len(list.reduce((t, s) => t + (s.runtime || 0), 0))}</span></h2><div class="cards">${list.map((s) => `<a class="card" href="#/shoots/${esc(s.id)}">
+  return toggle + stats + '<div id="pickBar"></div>' + [...months].map(([m, list]) => `<h2 class="month">${esc(m)}<span class="n">${list.length} ${list.length === 1 ? 'shoot' : 'shoots'}, ${len(list.reduce((t, s) => t + (s.runtime || 0), 0))}</span></h2><div class="cards">${list.map((s) => `<a class="card ${picked.has(s.id) ? 'on' : ''}" href="#/shoots/${esc(s.id)}"><input type="checkbox" class="pick" data-pick="${esc(s.id)}" ${picked.has(s.id) ? 'checked' : ''} aria-label="Select ${esc(s.name)}">
     ${frame(poster(s.id), `<span class="len n">${len(s.runtime)}</span>`)}<span><b>${esc(s.name)}</b><span class="sub n">${day(s.startAt)}, ${s.assetCount} ${s.assetCount === 1 ? 'clip' : 'clips'}${s.place ? ', ' + esc(s.place) : ''}</span>
     <span class="sub">${cams(s)}${s.projectId ? ' · ' + name('projects', s.projectId) : ' · Inbox'}</span></span></a>`).join('')}</div>`).join('');
 }
@@ -237,14 +273,24 @@ document.addEventListener('submit', (e) => {
 });
 
 /* ---------- Activity ---------- */
+const FEED = { all: ['All'], unread: ['Unread'], mentions: ['Mentions', (i) => i.kind.startsWith('comment.')], clients: ['Clients', (i) => i.kind === 'delivery.note' || i.kind === 'delivery.decision'],
+  imports: ['Imports', (i) => i.kind === 'upload.imported'], work: ['Work', (i) => /^(task|shootday|project)\./.test(i.kind)], system: ['System', (i) => /^(user|trash|share)\./.test(i.kind)] };
 pages.activity = async () => {
-  const r = await api('/api/activity?limit=100');
-  api('/api/activity/seen', { method: 'POST' }).then(() => { unread = 0; const b = $('nav .badge'); if (b) b.remove(); }).catch(() => {});
-  if (!r.items.length) return '<h1>Activity</h1><p class="dim">Uploads, comments, shares and project changes from your teams show up here.</p>';
+  const r = await api('/api/activity?limit=200'), f = FEED[query.get('show')] ? query.get('show') : 'all';
+  const isNew = (i) => (!r.seenAt || i.createdAt > r.seenAt) && i.actor?.id !== me.user.id, fresh = r.items.filter(isNew).length;
+  const items = r.items.filter(f === 'unread' ? isNew : FEED[f][1] || (() => true));
+  const tabs = `<span class="seg" role="group" aria-label="Show">${Object.entries(FEED).map(([k, [label]]) => `<button data-feed="${k}" aria-pressed="${k === f}">${label}${k === 'unread' && fresh ? ` <span class="n">${fresh}</span>` : ''}</button>`).join('')}</span>`;
+  const head = `<div class="bar"><h1>Activity</h1>${fresh ? '<button class="btn" id="markRead">Mark all as read</button>' : ''}</div><div style="margin:0 0 20px">${tabs}</div>`;
+  if (!items.length) return head + `<p class="dim">${f === 'all' ? 'Uploads, comments, shares and project changes from your teams show up here.' : 'Nothing here.'}</p>`;
   const days = new Map();
-  for (const i of r.items) { const k = day(i.createdAt); days.set(k, [...(days.get(k) || []), i]); }
-  return `<h1>Activity</h1>${[...days].map(([d, list]) => `<h2 class="month">${esc(d)}</h2><div class="feed">${list.map((i) => `<a href="${esc(i.link)}"><time class="n">${new Date(i.createdAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</time><span>${esc(i.text)}</span></a>`).join('')}</div>`).join('')}`;
+  for (const i of items) { const k = day(i.createdAt); days.set(k, [...(days.get(k) || []), i]); }
+  return head + [...days].map(([d, list]) => `<h2 class="month">${esc(d)}</h2><div class="feed">${list.map((i) => `<a href="${esc(i.link)}" class="${isNew(i) ? 'new' : ''}"><time class="n">${new Date(i.createdAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</time><span>${esc(i.text)}</span></a>`).join('')}</div>`).join('');
 };
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.feed) return go('activity' + (b.dataset.feed === 'all' ? '' : '?show=' + b.dataset.feed));
+  if (b.id === 'markRead') api('/api/activity/seen', { method: 'POST' }).then(() => { unread = 0; render(); });
+});
 
 /* ---------- Live updates: unread count and a quiet library refresh when the server changes ---------- */
 const baseLoad = load;
@@ -317,7 +363,7 @@ async function deliveryPage(id) {
 /** Dialog with the delivery settings and a clip picker grouped by shoot (clips from the project's shoots). */
 function deliveryDialog(title, d, projectId, withSettings, withClips, submit) {
   const f = $('#dlgForm'), shoots = data.shoots.filter((s) => s.projectId === projectId).sort((a, b) => b.startAt.localeCompare(a.startAt));
-  const picked = new Set(d?.versions?.[d.versions.length - 1]?.assetIds || []);
+  const picked = new Set(d?.versions?.[d.versions.length - 1]?.assetIds || presetClips);
   f.innerHTML = `<h2>${esc(title)}</h2><div class="grid">
     ${withSettings ? `${d ? '' : `<label class="full">Project<select name="projectId" id="dlvProject">${options(editableProjects(), projectId)}</select></label>`}
       <label class="full">Title<input name="title" required value="${esc(d?.title || '')}" placeholder="Image film, cut 4"></label>
@@ -350,8 +396,9 @@ document.addEventListener('click', async (e) => {
   const d = b.dataset;
   try {
     if (d.newdelivery !== undefined) {
-      const projectId = editableProjects()[0]?.id;
+      const projectId = presetProject || editableProjects()[0]?.id;
       const v = await deliveryDialog('New delivery', null, projectId, true, true, 'Create');
+      delete b.dataset.newdelivery; presetClips = []; presetProject = null;
       if (!v) return;
       const out = await api('/api/deliveries', { method: 'POST', json: { projectId: v.projectId, title: v.title, message: v.message, recipients: v.recipients,
         password: v.password || undefined, expiresDays: v.expiresDays ? Number(v.expiresDays) : undefined, download: v.download, assetIds: v.assetIds, note: v.note } });
@@ -413,7 +460,8 @@ pages.board = async () => {
 
 function card(t, edit) {
   const who = t.assigneeId ? memberName(t.assigneeId) : '', late = t.dueOn && t.status !== 'done' && t.dueOn < new Date().toISOString().slice(0, 10);
-  return `<article class="task" data-task="${esc(t.id)}" ${edit ? 'draggable="true"' : ''} tabindex="0"><b>${esc(t.title)}</b>
+  const clip = t.assetId && data.assets.find((a) => a.id === t.assetId);
+  return `<article class="task" data-task="${esc(t.id)}" ${edit ? 'draggable="true"' : ''} tabindex="0">${clip?.hasPoster ? frame(clip) : ''}<b>${esc(t.title)}</b>
     ${t.notes ? `<span class="dim" style="white-space:pre-line">${esc(t.notes.slice(0, 140))}</span>` : ''}
     <span class="meta">${t.dueOn ? `<span class="n ${late ? 'bad' : ''}">${day(t.dueOn)}</span>` : ''}${t.assetId ? `<a href="#/shoots/${esc(t.shootId)}?clip=${esc(t.assetId)}${t.timecode != null ? '&t=' + t.timecode : ''}" draggable="false">Open clip</a>` : ''}
     ${who ? `<span class="ini" title="${esc(who)}">${initials(who)}</span>` : ''}</span></article>`;
