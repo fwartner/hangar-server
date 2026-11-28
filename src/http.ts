@@ -43,9 +43,11 @@ export function router() {
     }
   };
   return { get: (p: string, f: Handler) => add('GET', p, f), post: (p: string, f: Handler) => add('POST', p, f),
-    patch: (p: string, f: Handler) => add('PATCH', p, f), del: (p: string, f: Handler) => add('DELETE', p, f),
-    head: (p: string, f: Handler) => add('HEAD', p, f), handle };
+    patch: (p: string, f: Handler) => add('PATCH', p, f), put: (p: string, f: Handler) => add('PUT', p, f),
+    del: (p: string, f: Handler) => add('DELETE', p, f), head: (p: string, f: Handler) => add('HEAD', p, f), handle };
 }
+
+export type Router = ReturnType<typeof router>;
 
 export function json(res: Res, status: number, body: unknown) {
   const s = JSON.stringify(body);

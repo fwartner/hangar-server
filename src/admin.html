@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Hangar Admin</title>
+<style>
+:root{--bg:#0B0C0E;--panel:#15171A;--line:#2A2E33;--text:#E9ECEF;--dim:#959CA4;--accent:#E85AD8;--danger:#FF6B6B}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+.mono{font-family:ui-monospace,SFMono-Regular,monospace;font-size:13px}
+header{display:flex;align-items:center;gap:24px;padding:14px 24px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header strong{font-size:16px;letter-spacing:-.01em}nav{display:flex;gap:4px;flex-wrap:wrap;flex:1}
+nav button{background:none;border:0;color:var(--dim);font:inherit;padding:8px 12px;border-radius:8px;cursor:pointer}
+nav button[aria-current=page]{background:var(--panel);color:var(--text)}
+main{max-width:1200px;margin:0 auto;padding:24px}
+h1{font-size:22px;margin:0}.bar{display:flex;align-items:center;gap:12px;margin-bottom:16px;flex-wrap:wrap}.bar h1{flex:1}
+table{width:100%;border-collapse:collapse}th{text-align:left;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:10px;border-bottom:1px solid #1C1F23;vertical-align:middle}tr:hover td{background:#111316}
+.wrap{overflow-x:auto}button,select,input,textarea{font:inherit;color:var(--text)}
+.btn{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 14px;cursor:pointer}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#0B0C0E;font-weight:600}.btn.danger{color:var(--danger)}
+input,select,textarea{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%}
+textarea{min-height:80px}label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dim)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.grid .full{grid-column:1/-1}
+dialog{background:#1A1C20;color:var(--text);border:1px solid var(--line);border-radius:16px;padding:24px;width:min(560px,94vw)}
+dialog::backdrop{background:rgba(0,0,0,.6)}dialog h2{margin:0 0 16px;font-size:17px}.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.chip{display:inline-block;padding:1px 8px;border:1px solid var(--line);border-radius:10px;font-size:12px;color:#C9CDD2;margin:1px 2px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:5px;margin-right:6px;vertical-align:middle;background:var(--line)}
+.stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-bottom:24px}
+.stat div{padding:14px 16px;border-left:1px solid var(--line)}.stat div:first-child{border-left:0}.stat b{display:block;font:500 22px ui-monospace,monospace}.stat span{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}
+.login{max-width:360px;margin:12vh auto;display:flex;flex-direction:column;gap:12px}.err{color:var(--danger);min-height:20px}
+.note{background:#2A1828;border:1px solid var(--accent);border-radius:10px;padding:12px 14px;margin-bottom:16px}
+.dim{color:var(--dim)}a{color:var(--accent)}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<dialog id="dlg"><form method="dialog" id="dlgForm"></form></dialog>
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const bytes = (n) => { if (!n) return '0 B'; const u = ['B','KB','MB','GB','TB']; const i = Math.min(4, Math.floor(Math.log(n) / Math.log(1024))); return (n / 1024 ** i).toFixed(i > 1 ? 1 : 0) + ' ' + u[i]; };
+const STATUSES = ['planning','shooting','editing','review','delivered','archived'];
+const TEAM_ROLES = ['manager','editor','viewer'];
+let token = localStorage.getItem('hangar.token'), me = null, page = location.hash.slice(1) || 'shoots';
+const data = { teams: [], projects: [], clients: [], shoots: [], users: [] };
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) },
+    body: opts.json !== undefined ? JSON.stringify(opts.json) : undefined });
+  if (r.status === 401 && path !== '/api/login') { signOut(); throw new Error('Signed out'); }
+  if (r.status === 204) return null;
+  const out = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(out.error || 'Request failed (' + r.status + ')');
+  return out;
+}
+function signOut() { localStorage.removeItem('hangar.token'); token = null; me = null; render(); }
+
+async function load() {
+  const [m, sync, users] = await Promise.all([api('/api/me'), api('/api/sync?since=0'), api('/api/users')]);
+  me = m; Object.assign(data, { teams: sync.teams, projects: sync.projects, clients: sync.clients, shoots: sync.shoots, users });
+}
+const isAdmin = () => me?.user.role === 'admin';
+const myRole = (teamId) => me?.teams.find((t) => t.id === teamId)?.role;
+const canManage = (teamId) => isAdmin() || myRole(teamId) === 'manager';
+const managedTeams = () => data.teams.filter((t) => canManage(t.id));
+const name = (list, id, empty = '—') => esc(data[list].find((x) => x.id === id)?.name ?? empty);
+const options = (list, sel, empty) => (empty !== undefined ? `<option value="">${esc(empty)}</option>` : '') + list.map((x) => `<option value="${esc(x.id)}" ${x.id === sel ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
+
+/** Small form dialog: fields = [{key,label,type,value,options,full}] → resolves to values or null. */
+function form(title, fields, submit = 'Save') {
+  const f = $('#dlgForm');
+  f.innerHTML = `<h2>${esc(title)}</h2><div class="grid">${fields.map((x) => `<label class="${x.full ? 'full' : ''}">${esc(x.label)}${
+    x.type === 'select' ? `<select name="${x.key}">${x.options}</select>`
+    : x.type === 'textarea' ? `<textarea name="${x.key}">${esc(x.value)}</textarea>`
+    : `<input name="${x.key}" type="${x.type || 'text'}" value="${esc(x.value)}" ${x.required ? 'required' : ''} ${x.type === 'password' ? 'autocomplete="new-password"' : ''}>`}</label>`).join('')}</div>
+    <p class="err" id="dlgErr"></p><div class="actions"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">${esc(submit)}</button></div>`;
+  const d = $('#dlg'); d.showModal();
+  return new Promise((done) => { d.onclose = () => done(d.returnValue === 'ok' ? Object.fromEntries(new FormData(f)) : null); });
+}
+async function act(fn) { try { await fn(); await load(); render(); } catch (e) { alert(e.message); } }
+const confirmDel = (what) => confirm(`Delete ${what}? This cannot be undone.`);
+
+const pages = {
+  shoots() {
+    const rows = [...data.shoots].sort((a, b) => b.startAt.localeCompare(a.startAt));
+    const inbox = rows.filter((s) => !s.projectId).length;
+    return `<div class="bar"><h1>Shoots</h1><span class="dim">${rows.length} shoots · ${inbox} in Inbox</span></div><div class="wrap"><table>
+      <tr><th>Date</th><th>Shoot</th><th>Cameras</th><th>Clips</th><th>Size</th><th>Project</th><th></th></tr>
+      ${rows.map((s) => `<tr><td class="mono">${esc(s.startAt.slice(0, 10))}</td><td>${esc(s.name)}<div class="dim">${esc(s.place ?? '')}</div></td>
+        <td>${s.cameras.map((c) => `<span class="chip">${esc(c.roll)} ${esc(c.make)} ${esc(c.model)}</span>`).join('')}</td>
+        <td class="mono">${s.assetCount}</td><td class="mono">${bytes(s.size)}</td>
+        <td><select data-shoot="${esc(s.id)}">${options(data.projects, s.projectId, 'Inbox')}</select></td>
+        <td><button class="btn" data-rename="${esc(s.id)}">Edit</button></td></tr>`).join('') || '<tr><td colspan="7" class="dim">No footage yet. Copy files into the ingest folder or upload from the apps.</td></tr>'}
+    </table></div>`;
+  },
+  projects() {
+    return `<div class="bar"><h1>Projects</h1>${managedTeams().length ? '<button class="btn primary" id="newProject">New project</button>' : ''}</div><div class="wrap"><table>
+      <tr><th>Project</th><th>Client</th><th>Team</th><th>Status</th><th>Due</th><th>Shoots</th><th>Size</th><th></th></tr>
+      ${data.projects.map((p) => `<tr><td><span class="dot" style="background:${esc(p.color || '#2A2E33')}"></span>${esc(p.name)}</td>
+        <td>${name('clients', p.clientId)}</td><td>${name('teams', p.teamId)}</td><td><span class="chip">${esc(p.status)}</span></td>
+        <td class="mono">${esc(p.dueOn ?? '')}</td><td class="mono">${p.shootCount}</td><td class="mono">${bytes(p.size)}</td>
+        <td>${canManage(p.teamId) ? `<button class="btn" data-project="${esc(p.id)}">Edit</button> <button class="btn danger" data-delproject="${esc(p.id)}">Delete</button>` : ''}</td></tr>`).join('')
+        || `<tr><td colspan="8" class="dim">${data.teams.length ? 'No projects yet.' : 'Create a team first, then projects for it.'}</td></tr>`}
+    </table></div>`;
+  },
+  clients() {
+    const canCreate = isAdmin() || managedTeams().length;
+    return `<div class="bar"><h1>Clients</h1>${canCreate ? '<button class="btn primary" id="newClient">New client</button>' : ''}</div><div class="wrap"><table>
+      <tr><th>Client</th><th>Contact</th><th>Email</th><th>Phone</th><th>Team</th><th>Projects</th><th></th></tr>
+      ${data.clients.map((c) => `<tr><td>${esc(c.name)}</td><td>${esc(c.contact)}</td><td>${c.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : ''}</td>
+        <td class="mono">${esc(c.phone)}</td><td>${c.teamId ? name('teams', c.teamId) : '<span class="dim">All teams</span>'}</td>
+        <td class="mono">${data.projects.filter((p) => p.clientId === c.id).length}</td>
+        <td>${(c.teamId ? canManage(c.teamId) : isAdmin()) ? `<button class="btn" data-client="${esc(c.id)}">Edit</button> <button class="btn danger" data-delclient="${esc(c.id)}">Delete</button>` : ''}</td></tr>`).join('')
+        || '<tr><td colspan="7" class="dim">No clients yet.</td></tr>'}
+    </table></div>`;
+  },
+  teams() {
+    return `<div class="bar"><h1>Teams</h1>${isAdmin() ? '<button class="btn primary" id="newTeam">New team</button>' : ''}</div>
+      ${data.teams.map((t) => `<section style="margin-bottom:28px"><div class="bar"><h2 style="flex:1;margin:0;font-size:16px"><span class="dot" style="background:${esc(t.color || '#2A2E33')}"></span>${esc(t.name)}</h2>
+        ${canManage(t.id) ? `<button class="btn" data-addmember="${esc(t.id)}">Add person</button> <button class="btn" data-team="${esc(t.id)}">Rename</button>` : ''}
+        ${isAdmin() ? `<button class="btn danger" data-delteam="${esc(t.id)}">Delete</button>` : ''}</div>
+        <table><tr><th>Person</th><th>Email</th><th>Role in team</th><th></th></tr>${t.members.map((m) => `<tr><td>${esc(m.name)}</td><td>${esc(m.email)}</td>
+          <td>${canManage(t.id) ? `<select data-memberrole="${esc(t.id)}|${esc(m.userId)}">${TEAM_ROLES.map((r) => `<option ${r === m.role ? 'selected' : ''}>${r}</option>`).join('')}</select>` : esc(m.role)}</td>
+          <td>${canManage(t.id) ? `<button class="btn danger" data-removemember="${esc(t.id)}|${esc(m.userId)}">Remove</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="dim">Nobody yet.</td></tr>'}</table></section>`).join('')
+      || '<p class="dim">No teams yet.</p>'}`;
+  },
+  users() {
+    return `<div class="bar"><h1>Users</h1><button class="btn primary" id="newUser">New user</button></div><div class="wrap"><table>
+      <tr><th>Name</th><th>Email</th><th>Role</th><th>Teams</th><th>Status</th><th></th></tr>
+      ${data.users.map((u) => `<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td><span class="chip">${esc(u.role)}</span></td>
+        <td>${(u.teams || []).map((t) => `<span class="chip">${esc(t.name)} · ${esc(t.role)}</span>`).join('')}</td>
+        <td>${u.active ? (u.mustChangePassword ? '<span class="dim">must change password</span>' : 'active') : '<span class="dim">deactivated</span>'}</td>
+        <td><button class="btn" data-user="${esc(u.id)}">Edit</button> ${u.id !== me.user.id ? `<button class="btn danger" data-deluser="${esc(u.id)}">Delete</button>` : ''}</td></tr>`).join('')}
+    </table></div>`;
+  },
+  account() {
+    return `<div class="bar"><h1>Your account</h1></div>${me.user.mustChangePassword ? '<p class="note">You are using a generated password. Set your own email and password now.</p>' : ''}
+      <form id="accountForm" class="grid" style="max-width:640px" autocomplete="off">
+        <label>Name<input name="name" value="${esc(me.user.name)}"></label><label>Email<input name="email" type="email" value="${esc(me.user.email)}"></label>
+        <label>New password (10+ characters)<input name="password" type="password" autocomplete="new-password"></label>
+        <label>Current password (needed to change email or password)<input name="currentPassword" type="password" autocomplete="current-password"></label>
+        <div class="full"><button class="btn primary">Save</button> <span id="accountMsg" class="dim"></span></div></form>
+      <h2 style="font-size:16px;margin-top:32px">Signed-in devices</h2><table><tr><th>Device</th><th>Last seen</th><th></th></tr>
+      ${me.devices.map((d) => `<tr><td>${esc(d.name)}${d.current ? ' <span class="chip">this browser</span>' : ''}</td><td class="mono">${esc(d.lastSeen.slice(0, 16).replace('T', ' '))}</td>
+        <td>${d.current ? '' : `<button class="btn danger" data-device="${esc(d.id)}">Sign out</button>`}</td></tr>`).join('')}</table>`;
+  },
+  async server() {
+    const s = await api('/api/status');
+    return `<div class="bar"><h1>Server</h1></div><div class="stat">
+      <div><b>${s.queue.waiting + s.queue.running}</b><span>Importing</span></div><div><b>${s.queue.done}</b><span>Imported</span></div>
+      <div><b>${s.queue.failed}</b><span>Failed</span></div><div><b>${bytes(s.storage.library)}</b><span>Library</span></div>
+      <div><b>${bytes(s.storage.cache)}</b><span>Proxies</span></div><div><b>${bytes(s.storage.free)}</b><span>Free</span></div></div>
+      <table><tr><th>Job</th><th>File</th><th>Status</th><th>Updated</th></tr>${s.recent.map((j) => `<tr><td class="mono">${j.id}</td>
+        <td class="mono">${esc(j.path.split('/').pop())}</td><td>${esc(j.status)}${j.error ? ` <span class="dim">${esc(j.error)}</span>` : ''}</td>
+        <td class="mono">${esc(j.updated.slice(0, 16).replace('T', ' '))}</td></tr>`).join('')}</table>`;
+  },
+};
+
+async function render() {
+  const app = $('#app');
+  if (!token) {
+    app.innerHTML = `<form class="login" id="login"><h1>Hangar</h1><label>Email<input name="email" type="email" required autocomplete="username"></label>
+      <label>Password<input name="password" type="password" required autocomplete="current-password"></label><button class="btn primary">Sign in</button><p class="err" id="loginErr"></p></form>`;
+    $('#login').onsubmit = async (e) => {
+      e.preventDefault();
+      try { const r = await api('/api/login', { method: 'POST', json: { ...Object.fromEntries(new FormData(e.target)), device: 'Web admin' } });
+        token = r.token; localStorage.setItem('hangar.token', token); await load(); if (me.user.mustChangePassword) page = 'account'; render(); }
+      catch (err) { $('#loginErr').textContent = err.message; }
+    };
+    return;
+  }
+  if (!me) { try { await load(); } catch { return; } }
+  if (me.user.mustChangePassword) page = 'account';
+  const tabs = ['shoots', 'projects', 'clients', 'teams', ...(isAdmin() ? ['users'] : []), 'account', 'server'];
+  if (!tabs.includes(page)) page = 'shoots';
+  app.innerHTML = `<header><strong>Hangar</strong><nav>${tabs.map((t) => `<button data-page="${t}" ${t === page ? 'aria-current="page"' : ''}>${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</nav>
+    <span class="dim">${esc(me.user.name)} · ${esc(me.user.role)}</span><button class="btn" id="signout">Sign out</button></header><main id="main">Loading…</main>`;
+  $('#main').innerHTML = await pages[page]();
+  location.hash = page;
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  const d = b.dataset;
+  if (d.page) { if (!me.user.mustChangePassword) { page = d.page; render(); } return; }
+  if (b.id === 'signout') return act(async () => { await api('/api/devices/' + me.devices.find((x) => x.current)?.id, { method: 'DELETE' }).catch(() => {}); signOut(); });
+  if (d.rename) { const s = data.shoots.find((x) => x.id === d.rename);
+    return form('Edit shoot', [{ key: 'name', label: 'Name', value: s.name, full: true }, { key: 'tags', label: 'Tags (comma separated)', value: s.tags.join(', '), full: true },
+      { key: 'notes', label: 'Notes', type: 'textarea', value: s.notes, full: true }]).then((v) => v && act(() =>
+      api('/api/shoots/' + s.id, { method: 'PATCH', json: { name: v.name, notes: v.notes, tags: v.tags.split(',').map((t) => t.trim()).filter(Boolean) } }))); }
+  const projectForm = (p = {}) => form(p.id ? 'Edit project' : 'New project', [
+    { key: 'name', label: 'Name', value: p.name, required: true, full: true },
+    { key: 'teamId', label: 'Team', type: 'select', options: options(managedTeams(), p.teamId) },
+    { key: 'clientId', label: 'Client', type: 'select', options: options(data.clients, p.clientId, 'No client') },
+    { key: 'status', label: 'Status', type: 'select', options: STATUSES.map((s) => `<option ${s === p.status ? 'selected' : ''}>${s}</option>`).join('') },
+    { key: 'color', label: 'Color', type: 'color', value: p.color || '#E85AD8' },
+    { key: 'startsOn', label: 'Starts', type: 'date', value: p.startsOn }, { key: 'dueOn', label: 'Due', type: 'date', value: p.dueOn },
+    { key: 'description', label: 'Description', type: 'textarea', value: p.description, full: true }]).then((v) => v && act(() =>
+      api(p.id ? '/api/projects/' + p.id : '/api/projects', { method: p.id ? 'PATCH' : 'POST',
+        json: { ...v, clientId: v.clientId || null, startsOn: v.startsOn || null, dueOn: v.dueOn || null } })));
+  if (b.id === 'newProject') return projectForm();
+  if (d.project) return projectForm(data.projects.find((x) => x.id === d.project));
+  if (d.delproject) return confirmDel('this project (its shoots go back to the Inbox)') && act(() => api('/api/projects/' + d.delproject, { method: 'DELETE' }));
+  const clientForm = (c = {}) => form(c.id ? 'Edit client' : 'New client', [
+    { key: 'name', label: 'Name', value: c.name, required: true, full: true }, { key: 'contact', label: 'Contact person', value: c.contact },
+    { key: 'email', label: 'Email', type: 'email', value: c.email }, { key: 'phone', label: 'Phone', value: c.phone },
+    { key: 'teamId', label: 'Team', type: 'select', options: options(managedTeams(), c.teamId, isAdmin() ? 'All teams' : undefined) },
+    { key: 'notes', label: 'Notes', type: 'textarea', value: c.notes, full: true }]).then((v) => v && act(() =>
+      api(c.id ? '/api/clients/' + c.id : '/api/clients', { method: c.id ? 'PATCH' : 'POST', json: { ...v, teamId: v.teamId || null } })));
+  if (b.id === 'newClient') return clientForm();
+  if (d.client) return clientForm(data.clients.find((x) => x.id === d.client));
+  if (d.delclient) return confirmDel('this client') && act(() => api('/api/clients/' + d.delclient, { method: 'DELETE' }));
+  if (b.id === 'newTeam' || d.team) { const t = data.teams.find((x) => x.id === d.team) || {};
+    return form(t.id ? 'Rename team' : 'New team', [{ key: 'name', label: 'Name', value: t.name, required: true }, { key: 'color', label: 'Color', type: 'color', value: t.color || '#E85AD8' }])
+      .then((v) => v && act(() => api(t.id ? '/api/teams/' + t.id : '/api/teams', { method: t.id ? 'PATCH' : 'POST', json: v }))); }
+  if (d.delteam) return confirmDel('this team') && act(() => api('/api/teams/' + d.delteam, { method: 'DELETE' }));
+  if (d.addmember) { const t = data.teams.find((x) => x.id === d.addmember), inTeam = new Set(t.members.map((m) => m.userId));
+    const people = data.users.filter((u) => !inTeam.has(u.id) && u.active !== false);
+    if (!people.length) return alert(isAdmin() ? 'Everyone is already in this team. Create users on the Users page.' : 'Ask an admin to create the account first.');
+    return form('Add person to ' + t.name, [{ key: 'userId', label: 'Person', type: 'select', options: options(people) },
+      { key: 'role', label: 'Role', type: 'select', options: TEAM_ROLES.map((r) => `<option ${r === 'editor' ? 'selected' : ''}>${r}</option>`).join('') }], 'Add')
+      .then((v) => v && act(() => api(`/api/teams/${t.id}/members/${v.userId}`, { method: 'PUT', json: { role: v.role } }))); }
+  if (d.removemember) { const [t, u] = d.removemember.split('|'); return act(() => api(`/api/teams/${t}/members/${u}`, { method: 'DELETE' })); }
+  if (b.id === 'newUser' || d.user) { const u = data.users.find((x) => x.id === d.user) || {};
+    return form(u.id ? 'Edit user' : 'New user', [{ key: 'name', label: 'Name', value: u.name }, { key: 'email', label: 'Email', type: 'email', value: u.email, required: true },
+      { key: 'role', label: 'Role', type: 'select', options: ['member', 'admin'].map((r) => `<option ${r === u.role ? 'selected' : ''}>${r}</option>`).join('') },
+      ...(u.id ? [{ key: 'active', label: 'Status', type: 'select', options: `<option value="1" ${u.active ? 'selected' : ''}>active</option><option value="0" ${u.active ? '' : 'selected'}>deactivated</option>` }] : []),
+      { key: 'password', label: u.id ? 'New password (leave empty to keep)' : 'Temporary password (10+ characters)', type: 'password', required: !u.id, full: true }])
+      .then((v) => v && act(() => { const json = { name: v.name, email: v.email, role: v.role, ...(v.password ? { password: v.password } : {}), ...(u.id ? { active: v.active === '1' } : {}) };
+        return api(u.id ? '/api/users/' + u.id : '/api/users', { method: u.id ? 'PATCH' : 'POST', json }); })); }
+  if (d.deluser) return confirmDel('this user') && act(() => api('/api/users/' + d.deluser, { method: 'DELETE' }));
+  if (d.device) return act(() => api('/api/devices/' + d.device, { method: 'DELETE' }));
+});
+document.addEventListener('change', (e) => {
+  const d = e.target.dataset;
+  if (d.shoot) act(() => api('/api/shoots/' + d.shoot, { method: 'PATCH', json: { projectId: e.target.value || null } }));
+  if (d.memberrole) { const [t, u] = d.memberrole.split('|'); act(() => api(`/api/teams/${t}/members/${u}`, { method: 'PUT', json: { role: e.target.value } })); }
+});
+document.addEventListener('submit', async (e) => {
+  if (e.target.id !== 'accountForm') return;
+  e.preventDefault();
+  const v = Object.fromEntries(new FormData(e.target)), json = { name: v.name };
+  if (v.email !== me.user.email) json.email = v.email;
+  if (v.password) json.password = v.password;
+  if (json.email || json.password) json.currentPassword = v.currentPassword;
+  try { await api('/api/me', { method: 'PATCH', json }); await load(); $('#accountMsg').textContent = 'Saved.'; if (!me.user.mustChangePassword) render(); }
+  catch (err) { $('#accountMsg').textContent = err.message; }
+});
+render();
+</script>
+</body>
+</html>
