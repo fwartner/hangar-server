@@ -4,41 +4,78 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Hangar Admin</title>
+<title>Hangar</title>
 <style>
-:root{--bg:#0B0C0E;--panel:#15171A;--line:#2A2E33;--text:#E9ECEF;--dim:#959CA4;--accent:#E85AD8;--danger:#FF6B6B}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
-.mono{font-family:ui-monospace,SFMono-Regular,monospace;font-size:13px}
-header{display:flex;align-items:center;gap:24px;padding:14px 24px;border-bottom:1px solid var(--line);flex-wrap:wrap}
-header strong{font-size:16px;letter-spacing:-.01em}nav{display:flex;gap:4px;flex-wrap:wrap;flex:1}
-nav button{background:none;border:0;color:var(--dim);font:inherit;padding:8px 12px;border-radius:8px;cursor:pointer}
-nav button[aria-current=page]{background:var(--panel);color:var(--text)}
-main{max-width:1200px;margin:0 auto;padding:24px}
-h1{font-size:22px;margin:0}.bar{display:flex;align-items:center;gap:12px;margin-bottom:16px;flex-wrap:wrap}.bar h1{flex:1}
-table{width:100%;border-collapse:collapse}th{text-align:left;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line)}
-td{padding:10px;border-bottom:1px solid #1C1F23;vertical-align:middle}tr:hover td{background:#111316}
-.wrap{overflow-x:auto}button,select,input,textarea{font:inherit;color:var(--text)}
-.btn{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 14px;cursor:pointer}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:#0B0C0E;font-weight:600}.btn.danger{color:var(--danger)}
-input,select,textarea{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%}
-textarea{min-height:80px}label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dim)}
-.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.grid .full{grid-column:1/-1}
-dialog{background:#1A1C20;color:var(--text);border:1px solid var(--line);border-radius:16px;padding:24px;width:min(560px,94vw)}
-dialog::backdrop{background:rgba(0,0,0,.6)}dialog h2{margin:0 0 16px;font-size:17px}.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
-.chip{display:inline-block;padding:1px 8px;border:1px solid var(--line);border-radius:10px;font-size:12px;color:#C9CDD2;margin:1px 2px}
-.dot{display:inline-block;width:10px;height:10px;border-radius:5px;margin-right:6px;vertical-align:middle;background:var(--line)}
-.stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-bottom:24px}
-.stat div{padding:14px 16px;border-left:1px solid var(--line)}.stat div:first-child{border-left:0}.stat b{display:block;font:500 22px ui-monospace,monospace}.stat span{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}
-.login{max-width:360px;margin:12vh auto;display:flex;flex-direction:column;gap:12px}.err{color:var(--danger);min-height:20px}
-.note{background:#2A1828;border:1px solid var(--accent);border-radius:10px;padding:12px 14px;margin-bottom:16px}
-.dim{color:var(--dim)}a{color:var(--accent)}
-.split{display:grid;grid-template-columns:200px minmax(0,1fr);gap:24px}.side{display:flex;flex-direction:column;gap:2px}
-.side button{background:none;border:0;color:var(--dim);font:inherit;text-align:left;padding:8px 12px;border-radius:8px;cursor:pointer}.side button[aria-current=page]{background:var(--panel);color:var(--text)}
-label .dim{font-size:12px}.lock{font-size:12px;color:#E8B65A}.check{flex-direction:row;align-items:center;gap:8px;color:var(--text);font-size:13px}.check input{width:auto}
-input:disabled,select:disabled,textarea:disabled{opacity:.6}.bad{color:var(--danger)!important;font-size:15px!important}.stat b{font-size:17px}
-.steps{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 24px}.steps span{padding:4px 10px;border:1px solid var(--line);border-radius:12px;font-size:12px;color:var(--dim)}.steps span.on{border-color:var(--accent);color:var(--text)}
-.path{font-style:normal;text-transform:none;letter-spacing:0;word-break:break-all}header img{height:24px;max-width:120px;object-fit:contain}
-@media (max-width:720px){.split,.grid{grid-template-columns:1fr}}
+:root{--page:#F7F7F6;--surface:#FFFFFF;--line:#E6E6E3;--row:#ECECE9;--fill:#F0F0EE;--input:#D6D6D3;--text:#1C1C1B;--body:#3A3A38;--dim:#6E6E6A;--ok:#2F7D4F;--danger:#B3261E;--amber:#E8A33D}
+*{box-sizing:border-box}html{background:var(--page)}body{margin:0;background:var(--page);color:var(--text);font:14px/1.45 -apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.n{font-variant-numeric:tabular-nums}
+header{display:flex;align-items:center;gap:8px 20px;min-height:60px;padding:0 32px;background:var(--surface);border-bottom:1px solid var(--line);flex-wrap:wrap}
+header strong{font-size:15px;font-weight:600}header img{height:28px;max-width:120px;object-fit:contain;border-radius:6px}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+nav{display:flex;gap:2px;flex:1;min-width:0}
+nav button,.side button{height:34px;display:flex;align-items:center;background:none;border:0;color:var(--dim);font:inherit;padding:0 12px;border-radius:8px;cursor:pointer;white-space:nowrap}
+nav button:hover,.side button:hover{color:var(--text)}
+nav button[aria-current=page],.side button[aria-current=page]{background:var(--fill);color:var(--text);font-weight:600}
+.who{display:flex;align-items:center;gap:8px;margin-left:auto}
+.me{height:34px;display:flex;align-items:center;gap:8px;background:none;border:0;padding:0 8px 0 2px;border-radius:8px;font:inherit;font-size:13px;color:var(--body);cursor:pointer;white-space:nowrap}
+.me[aria-current=page]{background:var(--fill);color:var(--text)}
+.ini{width:30px;height:30px;border-radius:15px;background:var(--row);color:var(--text);display:grid;place-items:center;font-weight:600;font-size:12px}
+main{max-width:1200px;margin:0 auto;padding:40px 32px 64px}
+h1{font-size:28px;font-weight:600;margin:0;line-height:1.2}h2{font-size:17px;font-weight:600;margin:0}h3{font-size:15px;font-weight:600;margin:0}
+.bar{display:flex;align-items:center;gap:12px;margin-bottom:20px;flex-wrap:wrap}.bar h1,.bar h2{flex:1;min-width:0}
+.lede{margin:-12px 0 24px;color:var(--dim);line-height:1.5;max-width:64ch}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-size:12px;font-weight:500;color:var(--dim);padding:10px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:12px 8px;border-bottom:1px solid var(--row);vertical-align:middle}
+th.r,td.r{text-align:right}td.act{text-align:right;white-space:nowrap}
+.wrap{overflow-x:auto}.wrap>table{min-width:860px}
+.sub{font-size:12px;color:var(--dim);margin-top:2px}
+button,select,input,textarea{font:inherit;color:var(--text)}
+.btn{height:34px;background:var(--surface);border:1px solid var(--input);border-radius:8px;padding:0 14px;font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap}
+.btn:hover{background:#FAFAF9}.btn:active{transform:translateY(1px)}
+.btn.primary{background:var(--text);border-color:var(--text);color:#FFFFFF;font-weight:600}.btn.primary:hover{background:#333331}
+.btn.danger{color:var(--danger)}.btn.ghost{border-color:transparent;background:transparent;color:var(--body)}
+input,select,textarea{height:40px;background:var(--surface);border:1px solid var(--input);border-radius:8px;padding:0 12px;width:100%;outline:none}
+textarea{height:auto;min-height:88px;padding:10px 12px;line-height:1.45;resize:vertical}
+input[type=color]{padding:4px;width:64px;cursor:pointer}input[type=file]{height:auto;padding:8px 0;border:0;background:none;font-size:13px}
+input:focus,select:focus,textarea:focus{border-color:#C9862A;box-shadow:0 0 0 3px rgba(232,163,61,.25)}
+button:focus-visible,a:focus-visible{outline:3px solid rgba(232,163,61,.5);outline-offset:2px}
+td select{height:34px;width:auto;min-width:160px}
+label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:500;color:var(--body)}
+label>.dim{font-size:12px;font-weight:400;line-height:1.45}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 16px}.grid .full{grid-column:1/-1}
+dialog{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:24px;width:min(560px,calc(100vw - 32px));box-shadow:0 12px 32px rgba(28,28,27,.12)}
+dialog::backdrop{background:rgba(28,28,27,.32)}dialog h2{margin:0 0 18px}.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:20px;flex-wrap:wrap}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px;vertical-align:-1px;background:var(--input)}
+.stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:4px 0;margin-bottom:28px}
+.stat div{padding:12px 18px;display:flex;flex-direction:column;gap:2px;border-left:1px solid var(--row)}.stat div:first-child{border-left:0}
+.stat b{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}.stat span{font-size:13px;color:var(--dim)}
+.rows{display:flex;flex-direction:column;margin-bottom:24px}.rows>div{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--row);flex-wrap:wrap}
+.rows .grow{flex:1;min-width:200px;display:flex;flex-direction:column;gap:2px}.rows .ok{font-size:13px;font-weight:500;color:var(--ok)}
+.login-page{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:48px 16px}
+.login{width:100%;max-width:360px;display:flex;flex-direction:column;gap:18px}.login .head{display:flex;flex-direction:column;gap:6px}.login .head p{margin:0;color:var(--dim)}
+.login .btn{height:40px;font-size:14px}.login .foot{margin:0;padding-top:18px;border-top:1px solid var(--line);font-size:13px;color:var(--dim);line-height:1.5}
+.err{color:var(--danger);font-size:13px;font-weight:400;min-height:0;margin:0}.err:empty{display:none}
+.note{background:#FDF6EA;border:1px solid #EBC98F;border-radius:12px;padding:12px 16px;margin:0 0 24px;color:var(--body);max-width:640px}
+.dim{color:var(--dim)}a{color:var(--text)}
+.split{display:grid;grid-template-columns:200px minmax(0,1fr);gap:48px;align-items:start}.side{display:flex;flex-direction:column;gap:2px}
+.side button{text-align:left}
+.lock{font-size:12px;font-weight:400;color:var(--body)}.check{flex-direction:row;align-items:center;gap:8px;color:var(--text);font-size:13px;font-weight:400}.check input{width:16px;height:16px;margin:0;accent-color:var(--text)}
+input:disabled,select:disabled,textarea:disabled{background:var(--fill);color:var(--dim)}.bad{color:var(--danger)!important}
+.setup{display:grid;grid-template-columns:240px minmax(0,640px);gap:48px;align-items:start}
+.steps{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:2px}
+.steps li{display:flex;align-items:center;gap:10px;height:38px;padding:0 10px;border-radius:8px;color:var(--dim)}
+.steps li.on{background:var(--surface);color:var(--text);font-weight:600;box-shadow:0 0 0 1px var(--line)}
+.steps b{width:22px;height:22px;border-radius:11px;display:grid;place-items:center;font-size:12px;font-weight:600;background:var(--row);color:var(--dim);flex:none}
+.steps li.on b{background:var(--amber);color:var(--text)}.steps li.done b{color:var(--ok)}
+.setup aside p{margin:24px 0 0;padding:0 10px;font-size:12px;color:var(--dim);line-height:1.5}
+.setup section>p.dim{margin:8px 0 24px;line-height:1.5;max-width:58ch}
+.path{word-break:break-all}
+@media (max-width:860px){.setup{grid-template-columns:minmax(0,1fr);gap:24px}.steps{flex-direction:row;overflow-x:auto}.steps li{white-space:nowrap}.setup aside p{display:none}}
+@media (max-width:720px){header{padding:10px 16px;gap:8px 12px}nav{order:3;flex:1 0 100%;overflow-x:auto;margin:0 -16px;padding:0 12px 4px}
+  .me span:last-child{display:none}main{padding:24px 16px 48px}h1{font-size:24px}
+  .split,.grid{grid-template-columns:minmax(0,1fr)}.split{gap:20px}.side{flex-direction:row;overflow-x:auto;margin:0 -16px;padding:0 16px}
+  .stat{grid-template-columns:1fr 1fr}.stat div{border-left:0;border-top:1px solid var(--row)}.stat div:nth-child(-n+2){border-top:0}}
 </style>
 </head>
 <body>
@@ -48,6 +85,11 @@ input:disabled,select:disabled,textarea:disabled{opacity:.6}.bad{color:var(--dan
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const bytes = (n) => { if (!n) return '0 B'; const u = ['B','KB','MB','GB','TB']; const i = Math.min(4, Math.floor(Math.log(n) / Math.log(1024))); return (n / 1024 ** i).toFixed(i > 1 ? 1 : 0) + ' ' + u[i]; };
+const day = (v) => v ? new Date(v.length === 10 ? v + 'T12:00:00' : v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+const when = (v) => v ? `${day(v)}, ${new Date(v).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : '';
+const initials = (n) => esc(String(n || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase());
+const cams = (s) => esc(s.cameras.map((c) => `${c.make} ${c.model}`.trim()).join(', '));
+const cap = (v) => esc(String(v ?? '').charAt(0).toUpperCase() + String(v ?? '').slice(1));
 const STATUSES = ['planning','shooting','editing','review','delivered','archived'];
 const TEAM_ROLES = ['manager','editor','viewer'];
 let token = localStorage.getItem('hangar.token'), me = null, [page, sgroup] = (location.hash.slice(1) || 'shoots').split('/');
@@ -69,14 +111,13 @@ async function load() {
   const [m, sync, users] = await Promise.all([api('/api/me'), api('/api/sync?since=0'), api('/api/users')]);
   me = m; Object.assign(data, { teams: sync.teams, projects: sync.projects, clients: sync.clients, shoots: sync.shoots, users });
   [health, ws] = await Promise.all([api('/api/health'), api('/api/workspace')]);
-  document.documentElement.style.setProperty('--accent', ws.accentColor || '#E85AD8');
 }
 const isAdmin = () => me?.user.role === 'admin';
 const myRole = (teamId) => me?.teams.find((t) => t.id === teamId)?.role;
 const canManage = (teamId) => isAdmin() || myRole(teamId) === 'manager';
 const managedTeams = () => data.teams.filter((t) => canManage(t.id));
 const canDelete = (s) => isAdmin() || (!s.projectId ? s.createdBy === me.user.id : canManage(data.projects.find((p) => p.id === s.projectId)?.teamId));
-const name = (list, id, empty = '—') => esc(data[list].find((x) => x.id === id)?.name ?? empty);
+const name = (list, id, empty = '') => esc(data[list].find((x) => x.id === id)?.name ?? empty);
 const options = (list, sel, empty) => (empty !== undefined ? `<option value="">${esc(empty)}</option>` : '') + list.map((x) => `<option value="${esc(x.id)}" ${x.id === sel ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
 
 /** Small form dialog: fields = [{key,label,type,value,options,full}] → resolves to values or null. */
@@ -100,12 +141,12 @@ function field(s) {
   const input = s.type === 'boolean' ? `<select ${n}><option value="true" ${v ? 'selected' : ''}>On</option><option value="false" ${v ? '' : 'selected'}>Off</option></select>`
     : s.type === 'enum' ? `<select ${n}>${s.options.map((o) => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`
     : s.type === 'list' ? s.options.map((o) => `<label class="check"><input type="checkbox" ${n} value="${esc(o)}" ${v.includes(o) ? 'checked' : ''}>${esc(o)}</label>`).join('')
-    : s.secret ? `<input type="password" ${n} autocomplete="new-password" placeholder="${v.set ? '•••••••• saved, leave empty to keep' : 'not set'}">${v.set && !s.locked ? `<label class="check"><input type="checkbox" data-clear="${esc(s.key)}">Remove the saved value</label>` : ''}`
+    : s.secret ? `<input type="password" ${n} autocomplete="new-password" placeholder="${v.set ? 'Saved. Leave empty to keep it' : 'Not set'}">${v.set && !s.locked ? `<label class="check"><input type="checkbox" data-clear="${esc(s.key)}">Remove the saved value</label>` : ''}`
     : s.multiline ? `<textarea ${n}>${esc(v)}</textarea>`
     : s.key === 'workspace.accentColor' ? `<input type="color" ${n} value="${esc(v)}">`
     : `<input type="${s.type === 'number' ? 'number' : 'text'}" step="any" ${n} value="${esc(v)}">${s.key === 'workspace.logo' && !s.locked ? '<input type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" data-logo>' : ''}`;
   return `<label class="${s.multiline || s.type === 'list' || s.key === 'workspace.logo' ? 'full' : ''}">${esc(s.label)}${input}<span class="dim">${esc(s.description)}</span>
-    ${s.locked ? `<span class="lock">Set by environment (${esc(s.env)}), change it there</span>` : ''}<span class="err" data-err="${esc(s.key)}"></span></label>`;
+    ${s.locked ? `<span class="lock">Set by the environment variable ${esc(s.env)}. Change it there.</span>` : ''}<span class="err" data-err="${esc(s.key)}"></span></label>`;
 }
 /** Changed values of a settings form, ready for PATCH. */
 function collect(form) {
@@ -126,36 +167,38 @@ async function saveSettings(form, msg) {
   const patch = collect(form);
   if (!Object.keys(patch).length) { if (msg) msg.textContent = 'No changes.'; return true; }
   try { settingsData = await api('/api/admin/settings', { method: 'PATCH', json: patch }); ws = await api('/api/workspace');
-    document.documentElement.style.setProperty('--accent', ws.accentColor); if (msg) msg.textContent = 'Saved.'; return true; }
+    if (msg) msg.textContent = 'Saved.'; return true; }
   catch (e) { for (const [k, m] of Object.entries(e.errors)) { const el = form.querySelector(`[data-err="${k}"]`); if (el) el.textContent = m; }
     if (msg) msg.textContent = e.message; return false; }
 }
-const checksHtml = (c) => `<div class="stat">${[['Library', c.library], ['Cache', c.cache], ['Ingest', c.ingest]].map(([n, x]) =>
-  `<div><b class="${x.ok ? '' : 'bad'}">${x.ok ? bytes(x.free) + ' free' : esc(x.error)}</b><span>${n} · <i class="path">${esc(x.path)}</i></span></div>`).join('')}
-  <div><b class="${c.database.ok ? '' : 'bad'}">${esc(c.database.ok ? c.database.version : c.database.error)}</b><span>Database</span></div></div>`;
-const testMail = '<p><button class="btn" type="button" id="testMail">Send test email to me</button> <span class="dim" id="testMsg">Save first, then test.</span></p>';
+const checksHtml = (c) => `<h3>Storage checks</h3><div class="rows">${[['Library', c.library, 'Originals'], ['Cache', c.cache, 'Proxies and posters'], ['Ingest', c.ingest, 'Watch folder for new footage']].map(([n, x, what]) =>
+  `<div><span class="grow"><span style="font-weight:500">${n}</span><span class="path" style="font-size:13px;color:var(--body)">${esc(x.path)}</span><span class="sub">${what}</span></span>
+    <span class="${x.ok ? 'ok n' : 'bad'}" style="font-size:13px;font-weight:500">${x.ok ? bytes(x.free) + ' free' : esc(x.error)}</span></div>`).join('')}
+  <div><span class="grow"><span style="font-weight:500">Database</span></span><span class="${c.database.ok ? 'ok' : 'bad'}" style="font-size:13px;font-weight:500">${esc(c.database.ok ? c.database.version : c.database.error)}</span></div></div>`;
+const testMail = '<p style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 24px"><button class="btn" type="button" id="testMail">Send test email</button> <span class="dim" id="testMsg" style="font-size:13px">Save first, then send yourself a test.</span></p>';
 
 const WIZARD = [
-  { id: 'workspace', title: 'Workspace & branding', keys: (s) => s.group === 'workspace' },
-  { id: 'storage', title: 'Storage & import', keys: (s) => ['storage', 'import'].includes(s.group), checks: true },
-  { id: 'email', title: 'Email', keys: (s) => s.group === 'email', test: true },
-  { id: 'team', title: 'Team & first project', keys: (s) => s.group === 'team', team: true },
-  { id: 'done', title: 'Done', keys: () => false },
+  { id: 'workspace', title: 'Name your workspace', intro: 'Clients see this name and logo on share pages and in every email Hangar sends for you.', keys: (s) => s.group === 'workspace' },
+  { id: 'storage', title: 'Connect storage', intro: 'Hangar checked the folders it was started with. Originals stay where you put them, proxies and posters live on the cache disk.', keys: (s) => ['storage', 'import'].includes(s.group), checks: true },
+  { id: 'email', title: 'Set up email', intro: 'Hangar sends invitations, share links and import alerts by email. Save your provider, then send yourself a test.', keys: (s) => s.group === 'email', test: true },
+  { id: 'team', title: 'Invite your team', intro: 'Create the first team and, if you like, its first project.', keys: (s) => s.group === 'team', team: true },
+  { id: 'done', title: 'Ready to go', intro: 'Hangar is set up. You can change all of this later under Settings.', keys: () => false },
 ];
 async function wizard() {
   settingsData ??= await api('/api/admin/settings'); setup = await api('/api/setup');
   const i = Math.max(0, WIZARD.findIndex((w) => w.id === setup.step)), w = WIZARD[i];
-  const teamPart = w.team ? `<label>Team name<input name="_team" placeholder="${data.teams.length ? 'Already have: ' + esc(data.teams.map((t) => t.name).join(', ')) : 'e.g. Production'}"></label>
-    <label>First project (optional)<input name="_project" placeholder="e.g. Spring campaign"></label>
-    <p class="full dim">Add people on the Users page afterwards; with invitation emails on, they get a sign-in link.</p>` : '';
-  const body = w.id === 'done' ? `<p>Hangar is set up. Everything here can be changed later under <b>Settings</b>.</p>
-    <div class="actions" style="justify-content:flex-start"><button class="btn primary" type="button" id="wizFinish">Open Hangar</button></div>`
-    : `${w.checks ? checksHtml(setup.checks) + '<p><button class="btn" type="button" id="wizRecheck">Check again</button></p>' : ''}${w.test ? testMail : ''}
+  const teamPart = w.team ? `<label>Team name<input name="_team" placeholder="${data.teams.length ? 'Already have: ' + esc(data.teams.map((t) => t.name).join(', ')) : 'Production'}"></label>
+    <label>First project<input name="_project" placeholder="Harbour image film"><span class="dim">Optional</span></label>
+    <p class="full dim" style="margin:0;font-size:13px">Add people under People afterwards. With invitation emails on, they get a sign-in link.</p>` : '';
+  const body = w.id === 'done' ? `<div class="actions" style="justify-content:flex-start"><button class="btn primary" type="button" id="wizFinish" style="height:40px;padding:0 20px">Open Hangar</button></div>`
+    : `${w.checks ? checksHtml(setup.checks) + '<p style="margin:-8px 0 28px"><button class="btn" type="button" id="wizRecheck">Check again</button></p>' : ''}${w.test ? testMail : ''}
       <form id="wizForm" class="grid">${allSettings().filter(w.keys).map(field).join('')}${teamPart}
-      <div class="full actions" style="justify-content:space-between"><span><button class="btn" type="button" id="wizLater">Finish later</button>
-      ${i ? '<button class="btn" type="button" id="wizBack">Back</button>' : ''}</span><span><span class="dim" id="wizMsg"></span> <button class="btn primary">Save &amp; continue</button></span></div></form>`;
-  return `<div style="max-width:760px"><h1>Set up ${esc(ws.name)}</h1><div class="steps">${WIZARD.map((x, j) => `<span class="${j === i ? 'on' : ''}">${j + 1}. ${esc(x.title)}</span>`).join('')}</div>
-    <h2 style="font-size:17px">${esc(w.title)}</h2>${body}</div>`;
+      <div class="full actions" style="justify-content:flex-start;margin-top:8px">${i ? '<button class="btn" type="button" id="wizBack" style="height:40px">Back</button>' : ''}
+      <button class="btn primary" style="height:40px;padding:0 20px">Continue</button><button class="btn ghost" type="button" id="wizLater" style="height:40px">Finish later</button>
+      <span class="dim" id="wizMsg" style="align-self:center;font-size:13px"></span></div></form>`;
+  return `<div class="setup"><aside aria-label="Setup steps"><ol class="steps">${WIZARD.map((x, j) => `<li class="${j === i ? 'on' : j < i ? 'done' : ''}" ${j === i ? 'aria-current="step"' : ''}><b>${j < i ? '✓' : j + 1}</b>${esc(x.title)}</li>`).join('')}</ol>
+    <p>You can change every setting later under Settings and skip the optional steps.</p></aside>
+    <section><h1>${esc(w.title)}</h1><p class="dim">${esc(w.intro)}</p>${body}</section></div>`;
 }
 const wizardActive = () => isAdmin() && health.needsSetup && !me.user.mustChangePassword && !sessionStorage.getItem('hangar.setupLater');
 async function wizardStep(step, body = {}) { setup = await api('/api/setup', { method: 'POST', json: { step, ...body } }); health.needsSetup = setup.needsSetup; render(); }
@@ -164,101 +207,108 @@ const pages = {
   shoots() {
     const rows = [...data.shoots].sort((a, b) => b.startAt.localeCompare(a.startAt));
     const inbox = rows.filter((s) => !s.projectId).length;
-    return `<div class="bar"><h1>Shoots</h1><span class="dim">${rows.length} shoots · ${inbox} in Inbox</span></div><div class="wrap"><table>
-      <tr><th>Date</th><th>Shoot</th><th>Cameras</th><th>Clips</th><th>Size</th><th>Project</th><th></th></tr>
-      ${rows.map((s) => `<tr><td class="mono">${esc(s.startAt.slice(0, 10))}</td><td>${esc(s.name)}<div class="dim">${esc(s.place ?? '')}</div></td>
-        <td>${s.cameras.map((c) => `<span class="chip">${esc(c.roll)} ${esc(c.make)} ${esc(c.model)}</span>`).join('')}</td>
-        <td class="mono">${s.assetCount}</td><td class="mono">${bytes(s.size)}</td>
-        <td><select data-shoot="${esc(s.id)}">${options(data.projects, s.projectId, 'Inbox')}</select></td>
-        <td><button class="btn" data-rename="${esc(s.id)}">Edit</button>${canDelete(s) ? ` <button class="btn danger" data-delshoot="${esc(s.id)}">Delete</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="dim">No footage yet. Copy files into the ingest folder or upload from the apps.</td></tr>'}
+    return `<div class="bar"><h1>Shoots</h1><span class="dim n" style="font-size:13px">${rows.length} ${rows.length === 1 ? 'shoot' : 'shoots'}, ${inbox} in the Inbox</span></div><div class="wrap"><table>
+      <tr><th>Date</th><th>Shoot</th><th>Cameras</th><th class="r">Clips</th><th class="r">Size</th><th>Project</th><th></th></tr>
+      ${rows.map((s) => `<tr><td class="n" style="white-space:nowrap;color:var(--body)">${day(s.startAt)}</td><td><span style="font-weight:600">${esc(s.name)}</span>${s.place ? `<div class="sub">${esc(s.place)}</div>` : ''}</td>
+        <td style="font-size:13px;color:var(--body)">${cams(s)}</td>
+        <td class="n r">${s.assetCount}</td><td class="n r" style="white-space:nowrap">${bytes(s.size)}</td>
+        <td><select data-shoot="${esc(s.id)}" aria-label="Project for ${esc(s.name)}">${options(data.projects, s.projectId, 'Inbox')}</select></td>
+        <td class="act"><button class="btn" data-rename="${esc(s.id)}">Edit</button>${canDelete(s) ? ` <button class="btn danger" data-delshoot="${esc(s.id)}">Move to Trash</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="dim">No footage yet. Copy files into the ingest folder or upload from the Mac or iPhone app.</td></tr>'}
     </table></div>`;
   },
   projects() {
     return `<div class="bar"><h1>Projects</h1>${managedTeams().length ? '<button class="btn primary" id="newProject">New project</button>' : ''}</div><div class="wrap"><table>
-      <tr><th>Project</th><th>Client</th><th>Team</th><th>Status</th><th>Due</th><th>Shoots</th><th>Size</th><th></th></tr>
-      ${data.projects.map((p) => `<tr><td><span class="dot" style="background:${esc(p.color || '#2A2E33')}"></span>${esc(p.name)}</td>
-        <td>${name('clients', p.clientId)}</td><td>${name('teams', p.teamId)}</td><td><span class="chip">${esc(p.status)}</span></td>
-        <td class="mono">${esc(p.dueOn ?? '')}</td><td class="mono">${p.shootCount}</td><td class="mono">${bytes(p.size)}</td>
-        <td>${canManage(p.teamId) ? `<button class="btn" data-project="${esc(p.id)}">Edit</button> <button class="btn danger" data-delproject="${esc(p.id)}">Delete</button>` : ''}</td></tr>`).join('')
+      <tr><th>Project</th><th>Client</th><th>Team</th><th>Status</th><th>Due</th><th class="r">Shoots</th><th class="r">Size</th><th></th></tr>
+      ${data.projects.map((p) => `<tr><td style="font-weight:600"><span class="dot" style="background:${esc(p.color || '#D6D6D3')}"></span>${esc(p.name)}</td>
+        <td>${name('clients', p.clientId)}</td><td>${name('teams', p.teamId)}</td><td style="color:var(--body)">${cap(p.status)}</td>
+        <td class="n" style="white-space:nowrap">${day(p.dueOn)}</td><td class="n r">${p.shootCount}</td><td class="n r" style="white-space:nowrap">${bytes(p.size)}</td>
+        <td class="act">${canManage(p.teamId) ? `<button class="btn" data-project="${esc(p.id)}">Edit</button> <button class="btn danger" data-delproject="${esc(p.id)}">Delete</button>` : ''}</td></tr>`).join('')
         || `<tr><td colspan="8" class="dim">${data.teams.length ? 'No projects yet.' : 'Create a team first, then projects for it.'}</td></tr>`}
     </table></div>`;
   },
   clients() {
     const canCreate = isAdmin() || managedTeams().length;
     return `<div class="bar"><h1>Clients</h1>${canCreate ? '<button class="btn primary" id="newClient">New client</button>' : ''}</div><div class="wrap"><table>
-      <tr><th>Client</th><th>Contact</th><th>Email</th><th>Phone</th><th>Team</th><th>Projects</th><th></th></tr>
-      ${data.clients.map((c) => `<tr><td>${esc(c.name)}</td><td>${esc(c.contact)}</td><td>${c.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : ''}</td>
-        <td class="mono">${esc(c.phone)}</td><td>${c.teamId ? name('teams', c.teamId) : '<span class="dim">All teams</span>'}</td>
-        <td class="mono">${data.projects.filter((p) => p.clientId === c.id).length}</td>
-        <td>${(c.teamId ? canManage(c.teamId) : isAdmin()) ? `<button class="btn" data-client="${esc(c.id)}">Edit</button> <button class="btn danger" data-delclient="${esc(c.id)}">Delete</button>` : ''}</td></tr>`).join('')
+      <tr><th>Client</th><th>Contact</th><th>Email</th><th>Phone</th><th>Team</th><th class="r">Projects</th><th></th></tr>
+      ${data.clients.map((c) => `<tr><td style="font-weight:600">${esc(c.name)}</td><td>${esc(c.contact)}</td><td>${c.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : ''}</td>
+        <td class="n" style="white-space:nowrap">${esc(c.phone)}</td><td>${c.teamId ? name('teams', c.teamId) : '<span class="dim">All teams</span>'}</td>
+        <td class="n r">${data.projects.filter((p) => p.clientId === c.id).length}</td>
+        <td class="act">${(c.teamId ? canManage(c.teamId) : isAdmin()) ? `<button class="btn" data-client="${esc(c.id)}">Edit</button> <button class="btn danger" data-delclient="${esc(c.id)}">Delete</button>` : ''}</td></tr>`).join('')
         || '<tr><td colspan="7" class="dim">No clients yet.</td></tr>'}
     </table></div>`;
   },
   teams() {
     return `<div class="bar"><h1>Teams</h1>${isAdmin() ? '<button class="btn primary" id="newTeam">New team</button>' : ''}</div>
-      ${data.teams.map((t) => `<section style="margin-bottom:28px"><div class="bar"><h2 style="flex:1;margin:0;font-size:16px"><span class="dot" style="background:${esc(t.color || '#2A2E33')}"></span>${esc(t.name)}</h2>
+      ${data.teams.map((t) => `<section style="margin-bottom:40px"><div class="bar" style="margin-bottom:8px"><h2 style="font-size:22px"><span class="dot" style="background:${esc(t.color || '#D6D6D3')}"></span>${esc(t.name)}
+        <span class="dim n" style="font-size:13px;font-weight:400;margin-left:6px">${t.members.length} ${t.members.length === 1 ? 'person' : 'people'}</span></h2>
         ${canManage(t.id) ? `<button class="btn" data-addmember="${esc(t.id)}">Add person</button> <button class="btn" data-team="${esc(t.id)}">Rename</button>` : ''}
         ${isAdmin() ? `<button class="btn danger" data-delteam="${esc(t.id)}">Delete</button>` : ''}</div>
-        <table><tr><th>Person</th><th>Email</th><th>Role in team</th><th></th></tr>${t.members.map((m) => `<tr><td>${esc(m.name)}</td><td>${esc(m.email)}</td>
-          <td>${canManage(t.id) ? `<select data-memberrole="${esc(t.id)}|${esc(m.userId)}">${TEAM_ROLES.map((r) => `<option ${r === m.role ? 'selected' : ''}>${r}</option>`).join('')}</select>` : esc(m.role)}</td>
-          <td>${canManage(t.id) ? `<button class="btn danger" data-removemember="${esc(t.id)}|${esc(m.userId)}">Remove</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="dim">Nobody yet.</td></tr>'}</table></section>`).join('')
+        <div class="wrap"><table style="min-width:560px"><tr><th>Person</th><th>Email</th><th>Role in team</th><th></th></tr>${t.members.map((m) => `<tr><td><span style="display:flex;align-items:center;gap:10px"><span class="ini" style="width:28px;height:28px;font-size:11px">${initials(m.name)}</span>${esc(m.name)}</span></td><td style="color:var(--body)">${esc(m.email)}</td>
+          <td>${canManage(t.id) ? `<select data-memberrole="${esc(t.id)}|${esc(m.userId)}" aria-label="Role of ${esc(m.name)}">${TEAM_ROLES.map((r) => `<option value="${r}" ${r === m.role ? 'selected' : ''}>${cap(r)}</option>`).join('')}</select>` : cap(m.role)}</td>
+          <td class="act">${canManage(t.id) ? `<button class="btn danger" data-removemember="${esc(t.id)}|${esc(m.userId)}">Remove</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="dim">Nobody in this team yet.</td></tr>'}</table></div></section>`).join('')
       || '<p class="dim">No teams yet.</p>'}`;
   },
   users() {
-    return `<div class="bar"><h1>Users</h1><button class="btn primary" id="newUser">New user</button></div><div class="wrap"><table>
+    return `<div class="bar"><h1>People</h1><button class="btn primary" id="newUser">New person</button></div><div class="wrap"><table>
       <tr><th>Name</th><th>Email</th><th>Role</th><th>Teams</th><th>Status</th><th></th></tr>
-      ${data.users.map((u) => `<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td><span class="chip">${esc(u.role)}</span></td>
-        <td>${(u.teams || []).map((t) => `<span class="chip">${esc(t.name)} · ${esc(t.role)}</span>`).join('')}</td>
-        <td>${u.active ? (u.mustChangePassword ? '<span class="dim">must change password</span>' : 'active') : '<span class="dim">deactivated</span>'}</td>
-        <td><button class="btn" data-user="${esc(u.id)}">Edit</button> ${u.id !== me.user.id ? `<button class="btn danger" data-deluser="${esc(u.id)}">Delete</button>` : ''}</td></tr>`).join('')}
+      ${data.users.map((u) => `<tr><td><span style="display:flex;align-items:center;gap:10px;font-weight:600"><span class="ini" style="width:28px;height:28px;font-size:11px;font-weight:600">${initials(u.name || u.email)}</span>${esc(u.name)}</span></td><td style="color:var(--body)">${esc(u.email)}</td><td>${cap(u.role)}</td>
+        <td style="font-size:13px;color:var(--body)">${(u.teams || []).map((t) => `${esc(t.name)} (${esc(t.role)})`).join(', ')}</td>
+        <td style="font-size:13px">${u.active ? (u.mustChangePassword ? '<span class="dim">Must change password</span>' : 'Active') : '<span class="dim">Deactivated</span>'}</td>
+        <td class="act"><button class="btn" data-user="${esc(u.id)}">Edit</button> ${u.id !== me.user.id ? `<button class="btn danger" data-deluser="${esc(u.id)}">Delete</button>` : ''}</td></tr>`).join('')}
     </table></div>`;
   },
   account() {
-    return `<div class="bar"><h1>Your account</h1></div>${me.user.mustChangePassword ? '<p class="note">You are using a generated password. Set your own email and password now.</p>' : ''}
+    return `<div class="bar"><h1>Your account</h1></div>${me.user.mustChangePassword ? '<p class="note">You signed in with a generated password. Set your own email and password to continue.</p>' : ''}
       <form id="accountForm" class="grid" style="max-width:640px" autocomplete="off">
         <label>Name<input name="name" value="${esc(me.user.name)}"></label><label>Email<input name="email" type="email" value="${esc(me.user.email)}"></label>
-        <label>New password (10+ characters)<input name="password" type="password" autocomplete="new-password"></label>
-        <label>Current password (needed to change email or password)<input name="currentPassword" type="password" autocomplete="current-password"></label>
-        <div class="full"><button class="btn primary">Save</button> <span id="accountMsg" class="dim"></span></div></form>
-      <h2 style="font-size:16px;margin-top:32px">Signed-in devices</h2><table><tr><th>Device</th><th>Last seen</th><th></th></tr>
-      ${me.devices.map((d) => `<tr><td>${esc(d.name)}${d.current ? ' <span class="chip">this browser</span>' : ''}</td><td class="mono">${esc(d.lastSeen.slice(0, 16).replace('T', ' '))}</td>
-        <td>${d.current ? '' : `<button class="btn danger" data-device="${esc(d.id)}">Sign out</button>`}</td></tr>`).join('')}</table>`;
+        <label>New password<input name="password" type="password" autocomplete="new-password"><span class="dim">At least 10 characters</span></label>
+        <label>Current password<input name="currentPassword" type="password" autocomplete="current-password"><span class="dim">Needed to change your email or password</span></label>
+        <div class="full" style="display:flex;align-items:center;gap:12px"><button class="btn primary" style="height:40px;padding:0 20px">Save</button> <span id="accountMsg" class="dim" style="font-size:13px"></span></div></form>
+      <h2 style="margin:40px 0 4px">Signed-in devices</h2><div class="rows" style="max-width:640px">
+      ${me.devices.map((d) => `<div><span class="grow"><span style="font-weight:500">${esc(d.name)}</span><span class="sub">${d.current ? 'This browser' : 'Last seen ' + when(d.lastSeen)}</span></span>
+        ${d.current ? '' : `<button class="btn" data-device="${esc(d.id)}">Sign out</button>`}</div>`).join('')}</div>`;
   },
   async trash() {
     const items = await api('/api/trash');
-    return `<div class="bar"><h1>Trash</h1><span class="dim">Deleted footage stays here until the date shown, then it is removed for good.</span></div><div class="wrap"><table>
-      <tr><th>Deleted</th><th>What</th><th>Shoot</th><th>Clips</th><th>Size</th><th>Removed on</th><th></th></tr>
-      ${items.map((t) => `<tr><td class="mono">${esc(t.deletedAt.slice(0, 16).replace('T', ' '))}</td><td>${esc(t.label)} <span class="chip">${esc(t.kind)}</span></td>
-        <td>${esc(t.shootName)}</td><td class="mono">${t.clipCount}</td><td class="mono">${bytes(t.size)}</td><td class="mono">${esc(t.purgeAt.slice(0, 10))}</td>
-        <td><button class="btn" data-restore="${esc(t.id)}">Restore</button>${isAdmin() ? ` <button class="btn danger" data-purge="${esc(t.id)}">Delete now</button>` : ''}</td></tr>`).join('')
+    return `<div class="bar"><h1>Trash</h1><span class="dim n" style="font-size:13px">${items.length} ${items.length === 1 ? 'item' : 'items'}, ${bytes(items.reduce((n, t) => n + (t.size || 0), 0))}</span></div>
+      <p class="lede">Deleted footage disappears from every app and stays here until the date shown. Then it is removed for good.</p><div class="wrap"><table>
+      <tr><th>Item</th><th>Shoot</th><th class="r">Clips</th><th class="r">Size</th><th>Deleted</th><th>Removed for good</th><th></th></tr>
+      ${items.map((t) => `<tr><td><span style="font-weight:600">${esc(t.label)}</span><div class="sub">${cap(t.kind)}</div></td>
+        <td style="color:var(--body)">${esc(t.shootName)}</td><td class="n r">${t.clipCount}</td><td class="n r" style="white-space:nowrap">${bytes(t.size)}</td>
+        <td class="n" style="font-size:13px;color:var(--body);white-space:nowrap">${when(t.deletedAt)}</td><td class="n" style="white-space:nowrap">${day(t.purgeAt)}</td>
+        <td class="act"><button class="btn primary" data-restore="${esc(t.id)}">Restore</button>${isAdmin() ? ` <button class="btn danger" data-purge="${esc(t.id)}">Delete now</button>` : ''}</td></tr>`).join('')
         || '<tr><td colspan="7" class="dim">The Trash is empty.</td></tr>'}</table></div>`;
   },
   async settings() {
     settingsData = await api('/api/admin/settings');
     const g = settingsData.groups.find((x) => x.id === sgroup) || settingsData.groups[0]; sgroup = g.id;
     const extra = g.id === 'email' ? testMail : g.id === 'storage' ? checksHtml((await api('/api/setup')).checks) : '';
-    return `<div class="bar"><h1>Settings</h1>${health.needsSetup ? '<button class="btn" id="wizResume">Continue setup</button>' : ''}</div><div class="split">
-      <aside class="side">${settingsData.groups.map((x) => `<button data-sgroup="${x.id}" ${x.id === g.id ? 'aria-current="page"' : ''}>${esc(x.label)}</button>`).join('')}</aside>
-      <section><h2 style="font-size:17px;margin-top:0">${esc(g.label)}</h2>${extra}<form id="settingsForm" class="grid">${g.settings.map(field).join('')}
-      <div class="full"><button class="btn primary">Save</button> <span class="dim" id="settingsMsg"></span></div></form></section></div>`;
+    return `<div class="split">
+      <aside><h1 style="margin-bottom:16px">Settings</h1><div class="side" role="list">${settingsData.groups.map((x) => `<button data-sgroup="${x.id}" ${x.id === g.id ? 'aria-current="page"' : ''}>${esc(x.label)}</button>`).join('')}</div>
+      ${health.needsSetup ? '<button class="btn" id="wizResume" style="margin-top:16px">Continue setup</button>' : ''}</aside>
+      <section style="padding-top:4px"><h2 style="font-size:22px;margin-bottom:24px">${esc(g.label)}</h2>${extra}<form id="settingsForm" class="grid">${g.settings.map(field).join('')}
+      <div class="full" style="display:flex;align-items:center;gap:12px;padding-top:4px"><button class="btn primary" style="height:40px;padding:0 20px">Save</button> <span class="dim" id="settingsMsg" style="font-size:13px"></span></div></form></section></div>`;
   },
   async server() {
     const s = await api('/api/status');
     return `<div class="bar"><h1>Server</h1></div><div class="stat">
       <div><b>${s.queue.waiting + s.queue.running}</b><span>Importing</span></div><div><b>${s.queue.done}</b><span>Imported</span></div>
-      <div><b>${s.queue.failed}</b><span>Failed</span></div><div><b>${bytes(s.storage.library)}</b><span>Library</span></div>
+      <div><b class="${s.queue.failed ? 'bad' : ''}">${s.queue.failed}</b><span>Failed</span></div><div><b>${bytes(s.storage.library)}</b><span>Library</span></div>
       <div><b>${bytes(s.storage.cache)}</b><span>Proxies</span></div><div><b>${bytes(s.storage.free)}</b><span>Free</span></div></div>
-      <table><tr><th>Job</th><th>File</th><th>Status</th><th>Updated</th></tr>${s.recent.map((j) => `<tr><td class="mono">${j.id}</td>
-        <td class="mono">${esc(j.path.split('/').pop())}</td><td>${esc(j.status)}${j.error ? ` <span class="dim">${esc(j.error)}</span>` : ''}</td>
-        <td class="mono">${esc(j.updated.slice(0, 16).replace('T', ' '))}</td></tr>`).join('')}</table>`;
+      <h2 style="margin-bottom:4px">Import queue</h2><div class="wrap"><table style="min-width:620px"><tr><th class="r">Job</th><th>File</th><th>Status</th><th>Updated</th></tr>${s.recent.map((j) => `<tr><td class="n r dim">${j.id}</td>
+        <td style="font-weight:500">${esc(j.path.split('/').pop())}</td><td><span class="${j.status === 'failed' ? 'bad' : j.status === 'done' ? '' : 'dim'}">${cap(j.status)}</span>${j.error ? `<div class="sub">${esc(j.error)}</div>` : ''}</td>
+        <td class="n" style="font-size:13px;color:var(--body);white-space:nowrap">${when(j.updated)}</td></tr>`).join('') || '<tr><td colspan="4" class="dim">Nothing imported yet.</td></tr>'}</table></div>`;
   },
 };
 
 async function render() {
   const app = $('#app');
   if (!token) {
-    app.innerHTML = `<form class="login" id="login"><h1>Hangar</h1><label>Email<input name="email" type="email" required autocomplete="username"></label>
-      <label>Password<input name="password" type="password" required autocomplete="current-password"></label><button class="btn primary">Sign in</button><p class="err" id="loginErr"></p></form>`;
+    if (!health.name) health = await api('/api/health').catch(() => ({}));
+    app.innerHTML = `<main class="login-page"><form class="login" id="login"><div class="head"><h1>Sign in to ${esc(health.name || 'Hangar')}</h1><p>${esc(location.host)}</p></div>
+      <label>Email<input name="email" type="email" required autocomplete="username"></label>
+      <label>Password<input name="password" type="password" required autocomplete="current-password"></label><p class="err" id="loginErr" role="alert"></p><button class="btn primary">Sign in</button>
+      <p class="foot">Got an invitation email? Open its link to set your password. Clients open shares from their link and don't need an account.</p></form></main>`;
     $('#login').onsubmit = async (e) => {
       e.preventDefault();
       try { const r = await api('/api/login', { method: 'POST', json: { ...Object.fromEntries(new FormData(e.target)), device: 'Web admin' } });
@@ -271,8 +321,9 @@ async function render() {
   if (me.user.mustChangePassword) page = 'account';
   const tabs = ['shoots', 'projects', 'clients', 'teams', ...(isAdmin() ? ['users'] : []), 'trash', 'account', 'server', ...(isAdmin() ? ['settings'] : [])];
   if (!tabs.includes(page)) page = 'shoots';
-  app.innerHTML = `<header>${ws.logo ? `<img src="${esc(ws.logo)}" alt="">` : ''}<strong>${esc(ws.name || 'Hangar')}</strong><nav>${tabs.map((t) => `<button data-page="${t}" ${t === page ? 'aria-current="page"' : ''}>${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</nav>
-    <span class="dim">${esc(me.user.name)} · ${esc(me.user.role)}</span><button class="btn" id="signout">Sign out</button></header><main id="main">Loading…</main>`;
+  const LABELS = { users: 'People' };
+  app.innerHTML = `<header><span class="brand">${ws.logo ? `<img src="${esc(ws.logo)}" alt="">` : ''}<strong>${esc(ws.name || 'Hangar')}</strong></span><nav aria-label="Main">${tabs.filter((t) => t !== 'account').map((t) => `<button data-page="${t}" ${t === page ? 'aria-current="page"' : ''}>${LABELS[t] || t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</nav>
+    <span class="who"><button class="me" data-page="account" ${page === 'account' ? 'aria-current="page"' : ''} aria-label="Your account, ${esc(me.user.name)}"><span class="ini">${initials(me.user.name || me.user.email)}</span><span>${esc(me.user.name)}</span></button><button class="btn ghost" id="signout">Sign out</button></span></header><main id="main"><p class="dim">Loading</p></main>`;
   if (wizardActive()) { $('nav').style.display = 'none'; $('#main').innerHTML = await wizard(); return; }
   $('#main').innerHTML = await pages[page]();
   location.hash = page === 'settings' ? 'settings/' + sgroup : page;
@@ -283,7 +334,7 @@ document.addEventListener('click', (e) => {
   const d = b.dataset;
   if (d.page) { if (!me.user.mustChangePassword) { page = d.page; render(); } return; }
   if (d.sgroup) { sgroup = d.sgroup; return render(); }
-  if (b.id === 'testMail') { const m = $('#testMsg'); m.textContent = 'Sending…';
+  if (b.id === 'testMail') { const m = $('#testMsg'); m.textContent = 'Sending';
     return api('/api/admin/settings/email/test', { method: 'POST' }).then((r) => { m.textContent = `Sent to ${r.to} via ${r.provider}.`; }, (err) => { m.textContent = err.message; }); }
   if (b.id === 'wizRecheck') return render();
   if (b.id === 'wizLater') { sessionStorage.setItem('hangar.setupLater', '1'); return render(); }
@@ -299,8 +350,8 @@ document.addEventListener('click', (e) => {
     { key: 'name', label: 'Name', value: p.name, required: true, full: true },
     { key: 'teamId', label: 'Team', type: 'select', options: options(managedTeams(), p.teamId) },
     { key: 'clientId', label: 'Client', type: 'select', options: options(data.clients, p.clientId, 'No client') },
-    { key: 'status', label: 'Status', type: 'select', options: STATUSES.map((s) => `<option ${s === p.status ? 'selected' : ''}>${s}</option>`).join('') },
-    { key: 'color', label: 'Color', type: 'color', value: p.color || '#E85AD8' },
+    { key: 'status', label: 'Status', type: 'select', options: STATUSES.map((s) => `<option value="${s}" ${s === p.status ? 'selected' : ''}>${cap(s)}</option>`).join('') },
+    { key: 'color', label: 'Colour', type: 'color', value: p.color || '#24476B' },
     { key: 'startsOn', label: 'Starts', type: 'date', value: p.startsOn }, { key: 'dueOn', label: 'Due', type: 'date', value: p.dueOn },
     { key: 'description', label: 'Description', type: 'textarea', value: p.description, full: true }]).then((v) => v && act(() =>
       api(p.id ? '/api/projects/' + p.id : '/api/projects', { method: p.id ? 'PATCH' : 'POST',
@@ -318,20 +369,20 @@ document.addEventListener('click', (e) => {
   if (d.client) return clientForm(data.clients.find((x) => x.id === d.client));
   if (d.delclient) return confirmDel('this client') && act(() => api('/api/clients/' + d.delclient, { method: 'DELETE' }));
   if (b.id === 'newTeam' || d.team) { const t = data.teams.find((x) => x.id === d.team) || {};
-    return form(t.id ? 'Rename team' : 'New team', [{ key: 'name', label: 'Name', value: t.name, required: true }, { key: 'color', label: 'Color', type: 'color', value: t.color || '#E85AD8' }])
+    return form(t.id ? 'Rename team' : 'New team', [{ key: 'name', label: 'Name', value: t.name, required: true }, { key: 'color', label: 'Colour', type: 'color', value: t.color || '#24476B' }])
       .then((v) => v && act(() => api(t.id ? '/api/teams/' + t.id : '/api/teams', { method: t.id ? 'PATCH' : 'POST', json: v }))); }
   if (d.delteam) return confirmDel('this team') && act(() => api('/api/teams/' + d.delteam, { method: 'DELETE' }));
   if (d.addmember) { const t = data.teams.find((x) => x.id === d.addmember), inTeam = new Set(t.members.map((m) => m.userId));
     const people = data.users.filter((u) => !inTeam.has(u.id) && u.active !== false);
     if (!people.length) return alert(isAdmin() ? 'Everyone is already in this team. Create users on the Users page.' : 'Ask an admin to create the account first.');
     return form('Add person to ' + t.name, [{ key: 'userId', label: 'Person', type: 'select', options: options(people) },
-      { key: 'role', label: 'Role', type: 'select', options: TEAM_ROLES.map((r) => `<option ${r === 'editor' ? 'selected' : ''}>${r}</option>`).join('') }], 'Add')
+      { key: 'role', label: 'Role', type: 'select', options: TEAM_ROLES.map((r) => `<option value="${r}" ${r === 'editor' ? 'selected' : ''}>${cap(r)}</option>`).join('') }], 'Add')
       .then((v) => v && act(() => api(`/api/teams/${t.id}/members/${v.userId}`, { method: 'PUT', json: { role: v.role } }))); }
   if (d.removemember) { const [t, u] = d.removemember.split('|'); return act(() => api(`/api/teams/${t}/members/${u}`, { method: 'DELETE' })); }
   if (b.id === 'newUser' || d.user) { const u = data.users.find((x) => x.id === d.user) || {};
-    return form(u.id ? 'Edit user' : 'New user', [{ key: 'name', label: 'Name', value: u.name }, { key: 'email', label: 'Email', type: 'email', value: u.email, required: true },
-      { key: 'role', label: 'Role', type: 'select', options: ['member', 'admin'].map((r) => `<option ${r === u.role ? 'selected' : ''}>${r}</option>`).join('') },
-      ...(u.id ? [{ key: 'active', label: 'Status', type: 'select', options: `<option value="1" ${u.active ? 'selected' : ''}>active</option><option value="0" ${u.active ? '' : 'selected'}>deactivated</option>` }] : []),
+    return form(u.id ? 'Edit person' : 'New person', [{ key: 'name', label: 'Name', value: u.name }, { key: 'email', label: 'Email', type: 'email', value: u.email, required: true },
+      { key: 'role', label: 'Role', type: 'select', options: ['member', 'admin'].map((r) => `<option value="${r}" ${r === u.role ? 'selected' : ''}>${cap(r)}</option>`).join('') },
+      ...(u.id ? [{ key: 'active', label: 'Status', type: 'select', options: `<option value="1" ${u.active ? 'selected' : ''}>Active</option><option value="0" ${u.active ? '' : 'selected'}>Deactivated</option>` }] : []),
       { key: 'password', label: u.id ? 'New password (leave empty to keep)' : 'Temporary password (10+ characters)', type: 'password', required: !u.id, full: true }])
       .then((v) => v && act(() => { const json = { name: v.name, email: v.email, role: v.role, ...(v.password ? { password: v.password } : {}), ...(u.id ? { active: v.active === '1' } : {}) };
         return api(u.id ? '/api/users/' + u.id : '/api/users', { method: u.id ? 'PATCH' : 'POST', json }); })); }
