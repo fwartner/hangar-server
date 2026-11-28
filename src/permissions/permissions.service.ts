@@ -12,6 +12,7 @@ const rank = { viewer: 0, editor: 1, manager: 2 } as const;
 type ShootRef = { projectId: string | null; createdById: string | null };
 export type Action =
   | 'org.admin' // manage users, teams, shared clients
+  | 'settings.manage' // server settings and the setup wizard
   | 'team.manage' | 'team.edit' // { teamId }
   | 'client.manage' // { teamId } (null = shared client)
   | 'shoot.view' | 'shoot.edit' | 'shoot.delete' // { shoot }
@@ -51,7 +52,7 @@ export class PermissionsService {
   async can(u: User, action: Action, r: Resource = {}): Promise<boolean> {
     const admin = this.isAdmin(u);
     switch (action) {
-      case 'org.admin': case 'trash.purge': return admin;
+      case 'org.admin': case 'settings.manage': case 'trash.purge': return admin;
       case 'team.manage': return this.atLeast(u, r.teamId, 'manager');
       case 'team.edit': return this.atLeast(u, r.teamId, 'editor');
       case 'client.manage': return r.teamId ? this.atLeast(u, r.teamId, 'manager') : admin;
@@ -76,7 +77,7 @@ export class PermissionsService {
   async require(u: User, action: Action, r: Resource = {}) {
     if (await this.can(u, action, r)) return;
     switch (action) {
-      case 'org.admin': throw fail(403, 'Only admins can do this');
+      case 'org.admin': case 'settings.manage': throw fail(403, 'Only admins can do this');
       case 'trash.purge': throw fail(403, 'Only admins can empty the Trash');
       case 'trash.access': throw fail(404, 'Not in the Trash');
       case 'team.manage': throw fail(403, 'Only team managers can do this');

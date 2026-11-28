@@ -2,21 +2,22 @@ import { type ArgumentsHost, Catch, type ExceptionFilter, HttpException, NotFoun
 import type { NextFunction, Request, Response } from 'express';
 import express from 'express';
 
-/** Every error is `{ "error": "message" }` like before; unexpected ones are 500 "Internal error" and logged. */
+/** Every error is `{ "error": "message" }` like before (plus `errors` per field where sent); unexpected ones are 500 "Internal error" and logged. */
 @Catch()
 export class ErrorsFilter implements ExceptionFilter {
   catch(e: unknown, host: ArgumentsHost) {
     const req = host.switchToHttp().getRequest<Request>(), res = host.switchToHttp().getResponse<Response>();
-    let status = 500, message = 'Internal error';
+    let status = 500, message = 'Internal error', errors: unknown;
     if (e instanceof HttpException) {
       status = e.getStatus();
       const r = e.getResponse() as any;
       message = typeof r === 'string' ? r : Array.isArray(r?.message) ? r.message[0] : r?.message ?? e.message;
+      errors = r?.errors; // per-field messages, e.g. PATCH /api/admin/settings
       if (e instanceof NotFoundException && /^Cannot [A-Z]+ /.test(message)) message = 'Not found'; // unknown route
     }
     if (status === 500) console.error(req.method, req.path, e); // path only: ?token= must not reach the log
     if (res.headersSent) return void res.destroy();
-    res.status(status).json({ error: message });
+    res.status(status).json(errors ? { error: message, errors } : { error: message });
   }
 }
 

@@ -1,5 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from '@nestjs/common';
 import { DbService } from '../prisma/db.service';
+import { SettingsService } from '../settings/settings.service';
 import type { User } from '../permissions/permissions.service';
 import { fail, trimmed } from '../common/util';
 import { CurrentUser, Public } from './auth.guard';
@@ -9,7 +10,7 @@ import { LoginDto, UpdateMeDto } from './dto';
 
 @Controller('api')
 export class AuthController {
-  constructor(private readonly db: DbService, private readonly auth: AuthService) {}
+  constructor(private readonly db: DbService, private readonly auth: AuthService, private readonly settings: SettingsService) {}
 
   @Public() @Post('login') @HttpCode(200)
   async login(@Body() b: LoginDto) {
@@ -17,9 +18,6 @@ export class AuthController {
     if (!u || !checkPassword(String(b.password ?? ''), u.pass)) throw fail(401, 'Wrong email or password');
     return { token: await this.auth.issueToken(u.id, b.device), user: userJson(u) };
   }
-
-  @Public() @Post('setup')
-  setup() { throw fail(410, 'The admin account is created automatically on first start'); }
 
   @Get('me')
   async me(@CurrentUser() user: User) {
@@ -35,6 +33,7 @@ export class AuthController {
   async updateMe(@CurrentUser() user: User, @Body() b: UpdateMeDto) {
     const me = await this.db.user.findUnique({ where: { id: user.id } });
     if (!me) throw fail(404, 'User not found');
+    if (b.password !== undefined) this.settings.checkPassword(b.password);
     if ((b.email !== undefined || b.password !== undefined) && !checkPassword(String(b.currentPassword ?? ''), me.pass)) throw fail(403, 'Current password is wrong');
     if (b.email !== undefined && await this.db.user.findFirst({ where: { email: b.email, id: { not: user.id } } })) throw fail(409, 'Email already in use');
     const updated = await this.db.$transaction(async (tx) => {

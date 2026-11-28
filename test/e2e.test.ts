@@ -86,12 +86,12 @@ const login = async (email: string, password: string) => {
 let admin = '';
 
 test('admin from env, import from upload and watch folder, sync, stream, share, export to Resolve', async () => {
-  assert.equal((await (await fetch(`${base}/api/health`)).json()).needsSetup, false);
+  assert.equal((await (await fetch(`${base}/api/health`)).json()).needsSetup, true); // fresh install: setup wizard pending
   const signedIn = await login('admin@example.com', ownerPw);
   assert.equal(signedIn.user.role, 'admin');
   assert.equal(signedIn.user.mustChangePassword, false);
   token = admin = signedIn.token;
-  assert.equal((await api('/api/setup', { method: 'POST', json: { email: 'x@example.com', password: ownerPw } })).status, 410);
+  assert.equal((await fetch(`${base}/api/setup`, { method: 'POST', body: '{}' })).status, 401); // setup is for signed-in admins only
 
   // 1) watch folder: drone clip + its SRT sidecar
   copyFileSync(join(dir, 'DJI_0830.MP4'), join(dir, 'ingest', 'DJI_0830.MP4'));

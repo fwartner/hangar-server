@@ -3,10 +3,11 @@ import { readdirSync, statSync, statfsSync } from 'node:fs';
 import { join } from 'node:path';
 import { config } from '../config';
 import { DbService } from '../prisma/db.service';
+import { SettingsService } from '../settings/settings.service';
 
 @Controller('api')
 export class StatusController {
-  constructor(private readonly db: DbService) {}
+  constructor(private readonly db: DbService, private readonly settings: SettingsService) {}
 
   @Get('status')
   async status() {
@@ -17,7 +18,7 @@ export class StatusController {
     ]);
     const n = Object.fromEntries(counts.map((c) => [c.status, c._count._all]));
     let free = 0;
-    try { const s = statfsSync(config.freePath); free = s.bavail * s.bsize; } catch {}
+    try { const s = statfsSync(this.settings.get('storage.freePath') || config.library); free = s.bavail * s.bsize; } catch {}
     return {
       queue: { waiting: n.waiting ?? 0, running: n.running ?? 0, done: n.done ?? 0, failed: n.failed ?? 0 },
       storage: { library: Number(lib._sum.size ?? 0), cache: this.cacheSize(), free },

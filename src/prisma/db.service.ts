@@ -42,8 +42,12 @@ export class DbService extends PrismaClient implements OnModuleInit, OnModuleDes
     super({ adapter: new PrismaPg({ connectionString: config.databaseUrl }) });
   }
 
-  /** Postgres may start after us (compose, reboots): wait for it instead of exiting. */
-  async onModuleInit() {
+  /** Postgres may start after us (compose, reboots): wait for it instead of exiting. Others await `ready()` too. */
+  private waiting?: Promise<void>;
+  ready() { return this.waiting ??= this.waitForDb(); }
+  onModuleInit() { return this.ready(); }
+
+  private async waitForDb() {
     for (let attempt = 1; ; attempt++) {
       try { await this.$queryRaw`SELECT 1`; return; } catch (e: any) {
         const wait = Math.min(attempt, 10);
