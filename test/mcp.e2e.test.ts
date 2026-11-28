@@ -48,7 +48,7 @@ test('mcp: needs sign-in, is off by default, lists tools and runs them with the 
 
   const c = await client();
   const names = (await c.listTools()).tools.map((t) => t.name).sort();
-  assert.deepEqual(names, ['create_share_link', 'find_shoots', 'get_shoot', 'library_status', 'list_projects', 'list_share_links', 'move_shoot', 'rate_clip']);
+  assert.deepEqual(names, ['add_comment', 'create_share_link', 'find_shoots', 'get_shoot', 'library_status', 'list_projects', 'list_share_links', 'move_shoot', 'rate_clip', 'search']);
 
   const team = await (await call('/api/teams', { method: 'POST', json: { name: 'Production' } })).json();
   const p = await (await call('/api/projects', { method: 'POST', json: { name: 'Harbour image film', teamId: team.id } })).json();

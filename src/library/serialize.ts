@@ -47,8 +47,10 @@ export function assetJson(r: Asset, rolls: Roll[]) {
 export type AssetJson = ReturnType<typeof assetJson>;
 
 export async function assetsJson(db: Db, assets: Asset[]) {
-  const rolls = await rollsFor(db, [...new Set(assets.map((a) => a.shootId))]);
-  return assets.map((a) => assetJson(a, rolls.get(a.shootId)!));
+  const [rolls, counts] = await Promise.all([rollsFor(db, [...new Set(assets.map((a) => a.shootId))]), assets.length
+    ? db.comment.groupBy({ by: ['assetId'], where: { assetId: { in: assets.map((a) => a.id) } }, _count: { _all: true } }) : []]);
+  const n = new Map(counts.map((c) => [c.assetId, c._count._all]));
+  return assets.map((a) => ({ ...assetJson(a, rolls.get(a.shootId)!), comments: n.get(a.id) ?? 0 }));
 }
 
 export async function getShoot(db: Db, id: string) {

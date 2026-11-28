@@ -84,6 +84,25 @@ export function buildServer(api: Api, name: string) {
       download: z.boolean().optional(), password: z.string().optional() },
   }, async (args) => text(await api('/api/shares', { method: 'POST', json: args })));
 
+  s.registerTool('search', {
+    title: 'Search footage', description: 'Full-text search over shoots and clips (names, places, tags, notes, cameras, codecs, comments) with optional filters.',
+    inputSchema: { query: z.string(), projectId: z.string().optional(), cameraModel: z.string().optional(), minRating: z.number().int().min(0).max(5).optional(),
+      from: z.string().optional(), to: z.string().optional(), limit: z.number().int().min(1).max(100).default(20) },
+    annotations: { readOnlyHint: true },
+  }, async ({ query, projectId, cameraModel, minRating, from, to, limit }) => {
+    const p = new URLSearchParams({ q: query, limit: String(limit) });
+    for (const [k, v] of Object.entries({ projectId, cameraModel, rating: minRating, from, to })) if (v != null) p.set(k, String(v));
+    const r = await api<{ shoots: any[]; clips: any[] }>(`/api/search?${p}`);
+    return text({ shoots: r.shoots.map((s) => ({ id: s.id, name: s.name, place: s.place, start: s.startAt, clips: s.assetCount })),
+      clips: r.clips.map((c) => ({ id: c.id, file: c.fileName, shoot: c.shootName, shootId: c.shootId, camera: `${c.camera.make} ${c.camera.model}`.trim(),
+        seconds: c.duration, rating: c.rating, comments: c.comments })) });
+  });
+
+  s.registerTool('add_comment', {
+    title: 'Comment on a clip', description: 'Adds a team comment to a clip, optionally at a time in seconds. @Name mentions notify people.',
+    inputSchema: { clipId: z.string(), body: z.string().min(1), timecode: z.number().min(0).optional() },
+  }, async ({ clipId, body, timecode }) => text(await api(`/api/assets/${encodeURIComponent(clipId)}/comments`, { method: 'POST', json: { body, timecode } })));
+
   s.registerTool('list_share_links', { title: 'List share links', description: 'Share links you created or can manage.',
     annotations: { readOnlyHint: true } }, async () => text(await api('/api/shares')));
 

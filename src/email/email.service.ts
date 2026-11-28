@@ -8,13 +8,14 @@ import { type Brand, type Content, renderHtml, renderText } from './layout';
 import { type Mail, sendPostmark, sendSmtp } from './mailer';
 
 type Tpl = { subject: string; heading: string; paragraphs: string[]; button?: [label: string, urlVar: string]; footnote?: string };
-const T: Record<'en' | 'de', Record<'test' | 'invite' | 'share' | 'deleted' | 'failed', Tpl>> = {
+const T: Record<'en' | 'de', Record<'test' | 'invite' | 'share' | 'deleted' | 'failed' | 'mention', Tpl>> = {
   en: {
     test: { subject: 'Test email from {name}', heading: 'Email works', paragraphs: ['This is a test from {name}. It was sent with {providerLabel} to {to}.', 'Invitations, share links and alerts will arrive like this.'] },
     invite: { subject: 'You have been invited to {name}', heading: 'Welcome to {name}', paragraphs: ['An account was created for you ({to}).', 'Your admin gives you a temporary password. After the first sign-in you choose your own.'], button: ['Sign in', 'url'] },
     share: { subject: 'Share link for {shoot}', heading: 'Your share link is ready', paragraphs: ['Anyone with this link can watch "{shoot}". Send it to your client or keep it for later.'], button: ['Open share page', 'link'] },
     deleted: { subject: 'Moved to Trash: {label}', heading: 'Footage moved to the Trash', paragraphs: ['{who} moved "{label}" to the Trash.', 'You can restore it until it is removed for good.'], button: ['Open Trash', 'url'], footnote: 'You get this because you are an admin.' },
     failed: { subject: 'Import failed: {file}', heading: 'An import failed', paragraphs: ['Hangar could not import {file}.', '{error}'], button: ['Open server page', 'url'], footnote: 'You get this because you are an admin.' },
+    mention: { subject: '{who} mentioned you on {clip}', heading: '{who} mentioned you', paragraphs: ['On {clip} in "{shoot}"{at}:', '{body}'], button: ['Open the clip', 'link'], footnote: 'You get this because someone mentioned you in Hangar.' },
   },
   de: {
     test: { subject: 'Test-E-Mail von {name}', heading: 'E-Mail funktioniert', paragraphs: ['Das ist ein Test von {name}. Gesendet mit {providerLabel} an {to}.', 'Einladungen, Freigabe-Links und Hinweise kommen so bei dir an.'] },
@@ -22,6 +23,7 @@ const T: Record<'en' | 'de', Record<'test' | 'invite' | 'share' | 'deleted' | 'f
     share: { subject: 'Freigabe-Link für {shoot}', heading: 'Dein Freigabe-Link ist bereit', paragraphs: ['Mit diesem Link kann jede Person „{shoot}“ ansehen. Schick ihn an deine Kundschaft oder heb ihn auf.'], button: ['Freigabe öffnen', 'link'] },
     deleted: { subject: 'In den Papierkorb verschoben: {label}', heading: 'Material im Papierkorb', paragraphs: ['{who} hat „{label}“ in den Papierkorb verschoben.', 'Du kannst es wiederherstellen, bis es endgültig entfernt wird.'], button: ['Papierkorb öffnen', 'url'], footnote: 'Du bekommst diese E-Mail, weil du Admin bist.' },
     failed: { subject: 'Import fehlgeschlagen: {file}', heading: 'Ein Import ist fehlgeschlagen', paragraphs: ['Hangar konnte {file} nicht importieren.', '{error}'], button: ['Server-Seite öffnen', 'url'], footnote: 'Du bekommst diese E-Mail, weil du Admin bist.' },
+    mention: { subject: '{who} hat dich bei {clip} erwähnt', heading: '{who} hat dich erwähnt', paragraphs: ['Bei {clip} in „{shoot}“{at}:', '{body}'], button: ['Clip öffnen', 'link'], footnote: 'Du bekommst diese E-Mail, weil dich jemand in Hangar erwähnt hat.' },
   },
 };
 type Template = keyof typeof T.en;
@@ -60,7 +62,7 @@ export class EmailService {
     else await sendSmtp({ host: s.get('email.smtpHost'), port: s.get('email.smtpPort'), user: s.get('email.smtpUser'), password: s.get('email.smtpPassword') }, from, mail);
   }
 
-  private notify(kind: 'share.created' | 'trash.deleted' | 'import.failed') {
+  notify(kind: 'share.created' | 'trash.deleted' | 'import.failed' | 'comment.mention') {
     return this.configured() && (this.settings.get('email.notifications') as string[]).includes(kind);
   }
   private async admins() { return this.db.user.findMany({ where: { role: 'admin', active: true }, select: { email: true } }); }
@@ -86,6 +88,21 @@ export class EmailService {
     this.quietly((async () => {
       const [t, u] = await Promise.all([this.db.trash.findUnique({ where: { id: e.trashId } }), this.db.user.findUnique({ where: { id: e.userId } })]);
       for (const a of await this.admins()) await this.send(a.email, 'deleted', { label: t?.label ?? '', who: u?.name ?? 'Someone' });
+    })());
+  }
+
+  @OnEvent(Events.commentCreated)
+  mentioned(e: { commentId: string; assetId: string; shootId: string; userId: string; mentions: string[] }) {
+    const to = e.mentions.filter((id) => id !== e.userId);
+    if (!to.length || !this.notify('comment.mention')) return;
+    this.quietly((async () => {
+      const [c, a, sh, who, users] = await Promise.all([this.db.comment.findUnique({ where: { id: e.commentId } }), this.db.asset.findUnique({ where: { id: e.assetId } }),
+        this.db.shoot.findUnique({ where: { id: e.shootId } }), this.db.user.findUnique({ where: { id: e.userId } }),
+        this.db.user.findMany({ where: { id: { in: to }, active: true }, select: { email: true } })]);
+      if (!c || !a) return;
+      const at = c.timecode == null ? '' : ` at ${Math.floor(c.timecode / 60)}:${String(Math.floor(c.timecode % 60)).padStart(2, '0')}`;
+      const link = `${this.settings.get('workspace.publicUrl')}/admin#/shoots/${e.shootId}?clip=${e.assetId}${c.timecode == null ? '' : `&t=${c.timecode}`}`;
+      for (const u of users) await this.send(u.email, 'mention', { who: who?.name ?? 'Someone', clip: a.fileName, shoot: sh?.name ?? '', at, body: c.body.slice(0, 600), link });
     })());
   }
 

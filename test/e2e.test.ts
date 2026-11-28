@@ -330,3 +330,59 @@ test('delete footage to the Trash, restore it, purge it, and who may delete', as
   assert.ok(!existsSync(julFile));
   assert.ok(!existsSync(join(dir, 'library', '.trash', entry.id)));
 });
+
+test('search, frame-accurate comments with mentions, activity feed and who sees what', async () => {
+  token = admin;
+  const lib = await (await api('/api/sync?since=0')).json();
+  const clip = lib.assets.find((a: any) => a.fileName === 'DJI_0830.MP4');
+  assert.ok(clip, 'drone clip still in the library');
+  const team = await (await api('/api/teams', { method: 'POST', json: { name: 'Edit' } })).json();
+  const project = await (await api('/api/projects', { method: 'POST', json: { name: 'Elbe reel', teamId: team.id } })).json();
+  assert.equal((await api(`/api/shoots/${clip.shootId}`, { method: 'PATCH', json: { projectId: project.id } })).status, 200);
+  const jonasPw = randomUUID(), lenaPw = randomUUID();
+  const jonas = await (await api('/api/users', { method: 'POST', json: { name: 'Jonas Schulz', email: 'jonas@example.com', password: jonasPw } })).json();
+  await (await api('/api/users', { method: 'POST', json: { name: 'Lena Vogt', email: 'lena@example.com', password: lenaPw } })).json();
+  await api(`/api/teams/${team.id}/members/${jonas.id}`, { method: 'PUT', json: { role: 'viewer' } });
+
+  // Comments: timecode, mentions only of people who can see the clip, count in sync, replies, resolve rights.
+  const c = await (await api(`/api/assets/${clip.id}/comments`, { method: 'POST', json: { body: 'Horizon tilts here, @Jonas and @Lena check', timecode: 1.48 } })).json();
+  assert.equal(c.timecode, 1.48);
+  assert.deepEqual(c.mentions, [jonas.id], 'Lena cannot see the clip, so she is not mentioned');
+  assert.equal((await api(`/api/assets/${clip.id}/comments`, { method: 'POST', json: { body: '  ' } })).status, 400);
+  const synced = await (await api('/api/sync?since=0')).json();
+  assert.equal(synced.assets.find((a: any) => a.id === clip.id).comments, 1);
+
+  token = (await login('jonas@example.com', jonasPw)).token;
+  const reply = await (await api(`/api/assets/${clip.id}/comments`, { method: 'POST', json: { body: 'Seen, will stabilise', parentId: c.id } })).json();
+  assert.equal(reply.parentId, c.id);
+  assert.equal((await api(`/api/comments/${c.id}`, { method: 'PATCH', json: { resolved: true } })).status, 403, 'viewers cannot resolve');
+  assert.equal((await api(`/api/comments/${c.id}`, { method: 'PATCH', json: { body: 'mine now' } })).status, 403, 'only the author edits');
+  const feed = await (await api('/api/activity')).json();
+  assert.ok(feed.items.some((i: any) => i.kind === 'comment.created' && i.text.includes('commented on DJI_0830.MP4')));
+  assert.ok((await (await api('/api/activity/unread')).json()).count >= 1);
+  assert.equal((await api('/api/activity/seen', { method: 'POST' })).status, 204);
+  assert.equal((await (await api('/api/activity/unread')).json()).count, 0);
+
+  // Search finds clips by file name, camera and comment text; scope follows visibility.
+  assert.ok((await (await api('/api/search?q=stabil')).json()).clips.some((x: any) => x.id === clip.id), 'comment text is searchable');
+  token = (await login('lena@example.com', lenaPw)).token;
+  assert.equal((await api(`/api/assets/${clip.id}/comments`)).status, 404);
+  const none = await (await api('/api/search?q=dji')).json();
+  assert.equal(none.clips.length + none.shoots.length, 0);
+  assert.equal((await (await api('/api/activity')).json()).items.length, 0);
+
+  token = admin;
+  const found = await (await api('/api/search?q=dji')).json();
+  assert.equal(found.clips[0].id, clip.id);
+  assert.equal(found.clips[0].shootName, lib.shoots.find((s: any) => s.id === clip.shootId).name);
+  assert.equal((await (await api(`/api/search?q=dji&projectId=${project.id}`)).json()).clips.length, 1);
+  assert.equal((await api(`/api/comments/${c.id}`, { method: 'PATCH', json: { resolved: true } })).status, 200);
+  const items = (await (await api(`/api/activity?projectId=${project.id}`)).json()).items;
+  assert.ok(items.some((i: any) => i.kind === 'project.created' && i.text.includes('Elbe reel')));
+  const all = (await (await api('/api/activity')).json()).items;
+  const commented = all.find((i: any) => i.kind === 'comment.created');
+  assert.match(commented.link, new RegExp(`^#/shoots/${clip.shootId}\\?clip=${clip.id}`));
+  assert.ok(all.some((i: any) => i.kind === 'comment.resolved') && all.some((i: any) => i.kind === 'user.invited'));
+  assert.equal((await api(`/api/comments/${c.id}`, { method: 'DELETE' })).status, 204);
+  assert.equal((await (await api(`/api/assets/${clip.id}/comments`)).json()).length, 0, 'replies go with their comment');
+});

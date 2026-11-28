@@ -41,6 +41,8 @@ model User {
   role       String       @default("member")
   mustChange Boolean      @default(false) @map("must_change")
   active     Boolean      @default(true)
+  /// Activity feed items after this time count as unread.
+  activitySeenAt DateTime? @map("activity_seen_at")
   createdAt  DateTime     @default(now()) @map("created_at")
   updatedAt  DateTime     @updatedAt @map("updated_at")
   tokens     Token[]
@@ -259,4 +261,39 @@ model Trash {
   updatedAt   DateTime @updatedAt @map("updated_at")
 
   @@map("trash")
+}
+
+/// Frame-accurate team comment on a clip. assetId/authorId are not foreign keys: comments survive the clip
+/// going through the Trash (restore keeps the id) and the author being deleted.
+model Comment {
+  id        String   @id @default(uuid(7))
+  assetId   String   @map("asset_id")
+  parentId  String?  @map("parent_id")
+  authorId  String?  @map("author_id")
+  body      String
+  /// Seconds into the clip; null = about the whole clip.
+  timecode  Float?
+  mentions  Json     @default("[]")
+  resolved  Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([assetId])
+  @@map("comments")
+}
+
+/// What happened, for the activity feed. References are plain ids so items outlive what they point to.
+model Activity {
+  id        String   @id @default(uuid(7))
+  kind      String
+  actorId   String?  @map("actor_id")
+  shootId   String?  @map("shoot_id")
+  assetId   String?  @map("asset_id")
+  projectId String?  @map("project_id")
+  data      Json     @default("{}")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@index([shootId])
+  @@map("activity")
 }
