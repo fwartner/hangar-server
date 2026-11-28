@@ -15,16 +15,20 @@ JSON API, stream proxies, share links and export DaVinci Resolve timelines (FCPX
 
 ## Run it
 
-Requirements: Docker. Everything runs in one container (Node 24, SQLite, ffmpeg, exiftool), no npm dependencies.
+Requirements: Docker. `docker compose` runs two containers: Hangar (Node 24, NestJS, ffmpeg, exiftool) and
+PostgreSQL 17.
 
 ```bash
-cp .env.example .env    # set your library / ingest / cache folders and public address
+cp .env.example .env    # set POSTGRES_PASSWORD, your library / ingest / cache folders and public address
 docker compose pull && docker compose up -d
 ```
 
+`POSTGRES_PASSWORD` is required (e.g. `openssl rand -hex 24`); it is set when `./data/postgres` is created.
+Hangar applies database migrations on every start and waits for Postgres if it comes up later.
+
 The image is built and tested by GitHub Actions on every push to `main` and published to
 `ghcr.io/fwartner/hangar-server` (`latest`, commit tags, and `x.y.z` for releases; amd64 and arm64).
-Pin a version with `HANGAR_VERSION=0.2.0` in `.env`.
+Pin a version with `HANGAR_VERSION=0.3.0` in `.env`.
 
 **Automatic updates:** run `docker compose pull && docker compose up -d` from cron or a systemd timer — the
 container is only recreated when a new image was published. (Example: `*/15 * * * * cd /path/to/hangar && docker compose pull -q && docker compose up -d`.)
@@ -52,7 +56,8 @@ Then open `http://<server>:8080/admin` to manage **users, teams, clients and pro
 | `HANGAR_INGEST` | Copy card dumps here. Files are imported once they stop changing and moved into the library. Sidecars (`.SRT`, `.LRF`, Sony `M01.XML`) travel with their clip. |
 | `HANGAR_LIBRARY` | Organized originals: `year/date place/camera/file`. File names are never changed. |
 | `HANGAR_CACHE` | Posters and 1080p proxies. Safe to delete. |
-| `./data/db` | The database. Back this up. |
+| `./data/postgres` | The Postgres database. Back this up (`docker compose exec postgres pg_dump -U hangar hangar > hangar.sql`). |
+| `./data/db` | Upload staging and `initial-admin.txt`. |
 
 Shoot rules: a new shoot starts after a gap of `HANGAR_SHOOT_GAP_HOURS` (3) or when GPS is more than
 `HANGAR_SHOOT_GAP_KM` (5 km) away. Place names come from an offline city list baked into the image;
@@ -69,6 +74,25 @@ location), Sony (`M01.XML`: model and S-Log/HLG), GoPro, and anything exiftool c
 4. For share links outside your tailnet: `tailscale funnel --bg 8080` (makes the server public;
    everything except `/s/<token>` share pages still needs a sign-in).
 
+### Upgrading from 0.2 (SQLite)
+
+0.3 stores everything in Postgres instead of `data/db/hangar.db`. The migration copies all of it (users, device
+sign-ins, teams, clients, projects, shoots, clips, shares, Trash, sync position), so the apps stay signed in and
+share links keep working. Library, cache and ingest folders are untouched.
+
+```bash
+docker compose down                       # stop the old server
+cp data/db/hangar.db hangar-backup.db     # keep a copy
+# add POSTGRES_PASSWORD to .env, take the new docker-compose.yml, then:
+docker compose pull
+docker compose up -d postgres
+docker compose run --rm --no-deps hangar sh -c \
+  'node_modules/.bin/prisma migrate deploy && npm run migrate:sqlite -- /data/hangar.db'
+docker compose up -d
+```
+
+The migration only runs into an empty database and stops if it finds users there. `hangar.db` is left in place.
+
 ## API
 
 See [docs/API.md](docs/API.md): auth with per-device tokens, `/api/sync?since=` + Server-Sent Events,
@@ -77,10 +101,18 @@ resumable uploads, Range streaming, share links, and `/api/shoots/:id/fcpxml` fo
 
 ## Develop
 
+NestJS 11 + Prisma 7 (`prisma/schema.prisma`, migrations in `prisma/migrations`), compiled to `dist/`.
+
 ```bash
-npm test     # unit + end-to-end tests (needs ffmpeg on PATH)
+npm ci
+npm test     # build, then unit + end-to-end tests against a throwaway postgres:17-alpine container
+             # (needs Docker and ffmpeg; set DATABASE_URL to use an existing Postgres server instead)
+export DATABASE_URL=postgresql://postgres:dev@127.0.0.1:5432/hangar
+npx prisma migrate deploy && npm run build
 HANGAR_DATA=./tmp/data HANGAR_LIBRARY=./tmp/lib HANGAR_CACHE=./tmp/cache HANGAR_INGEST=./tmp/ingest npm start
 ```
+
+Schema change: edit `prisma/schema.prisma`, then `npx prisma migrate dev --name <change>` and commit the migration.
 
 ## Credits
 
