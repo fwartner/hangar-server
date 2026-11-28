@@ -7,15 +7,34 @@ export type Role = 'admin' | 'member';
 export type TeamRole = 'manager' | 'editor' | 'viewer';
 export type User = { id: string; name: string; email: string; role: Role; mustChangePassword: boolean; tokenId: string };
 export const TEAM_ROLES: TeamRole[] = ['manager', 'editor', 'viewer'];
-const rank = { viewer: 0, editor: 1, manager: 2 } as const;
+
+/** What a role inside a team may do. Built-in roles have fixed sets; custom roles (table `roles`) pick their own. */
+export const PERMS = {
+  'footage.edit': { group: 'Footage', label: 'Rate, tag, add notes and markers', hint: 'Also file shoots into projects' },
+  'footage.delete': { group: 'Footage', label: 'Delete footage', hint: 'Goes to the Trash' },
+  'resolve.export': { group: 'Footage', label: 'Send to DaVinci Resolve', hint: 'Manifest, originals and FCPXML' },
+  'shares.create': { group: 'Deliveries and review', label: 'Create share links', hint: '' },
+  'work.edit': { group: 'Projects and clients', label: 'Tasks, schedule and deliveries', hint: 'Create and change them' },
+  'projects.manage': { group: 'Projects and clients', label: 'Create and edit projects', hint: '' },
+  'clients.manage': { group: 'Projects and clients', label: 'Manage clients and contacts', hint: '' },
+  'members.manage': { group: 'People', label: 'Manage the team', hint: 'Name, members and their roles' },
+} as const;
+export type Perm = keyof typeof PERMS;
+export const ALL_PERMS = Object.keys(PERMS) as Perm[];
+export const BUILTIN: Record<TeamRole, Perm[]> = {
+  viewer: ['resolve.export'],
+  editor: ['footage.edit', 'resolve.export', 'shares.create', 'work.edit'],
+  manager: ALL_PERMS,
+};
+const SHOOT_PERM = { 'shoot.edit': 'footage.edit', 'shoot.delete': 'footage.delete', 'share.create': 'shares.create', 'shoot.export': 'resolve.export' } as const;
 
 type ShootRef = { projectId: string | null; createdById: string | null };
 export type Action =
   | 'org.admin' // manage users, teams, shared clients
   | 'settings.manage' // server settings and the setup wizard
-  | 'team.manage' | 'team.edit' // { teamId }
+  | 'team.manage' | 'team.edit' | 'project.manage' // { teamId }
   | 'client.manage' // { teamId } (null = shared client)
-  | 'shoot.view' | 'shoot.edit' | 'shoot.delete' // { shoot }
+  | 'shoot.view' | 'shoot.edit' | 'shoot.delete' | 'share.create' | 'shoot.export' // { shoot }
   | 'share.delete' // { shoot, share }
   | 'trash.access' // { trash }
   | 'trash.purge';
@@ -39,10 +58,16 @@ export class PermissionsService {
     return (m?.role as TeamRole) ?? null;
   }
 
-  private async atLeast(u: User, teamId: string | null | undefined, min: TeamRole) {
-    if (this.isAdmin(u)) return true;
-    const r = await this.teamRole(u, teamId);
-    return !!r && rank[r] >= rank[min];
+  /** The person's permissions in a team: their custom role's, else their built-in role's; null when not a member. */
+  async teamPerms(userId: string, teamId: string | null | undefined): Promise<Perm[] | null> {
+    if (!teamId) return null;
+    const m = await this.db.teamMember.findUnique({ where: { teamId_userId: { teamId, userId } }, include: { customRole: true } });
+    if (!m) return null;
+    return m.customRole ? (m.customRole.perms as Perm[]) : BUILTIN[m.role as TeamRole] ?? [];
+  }
+
+  private async has(u: User, teamId: string | null | undefined, p: Perm) {
+    return this.isAdmin(u) || !!(await this.teamPerms(u.id, teamId))?.includes(p);
   }
 
   private async projectTeam(projectId: string | null) {
@@ -53,9 +78,10 @@ export class PermissionsService {
     const admin = this.isAdmin(u);
     switch (action) {
       case 'org.admin': case 'settings.manage': case 'trash.purge': return admin;
-      case 'team.manage': return this.atLeast(u, r.teamId, 'manager');
-      case 'team.edit': return this.atLeast(u, r.teamId, 'editor');
-      case 'client.manage': return r.teamId ? this.atLeast(u, r.teamId, 'manager') : admin;
+      case 'team.manage': return this.has(u, r.teamId, 'members.manage');
+      case 'team.edit': return this.has(u, r.teamId, 'work.edit');
+      case 'project.manage': return this.has(u, r.teamId, 'projects.manage');
+      case 'client.manage': return r.teamId ? this.has(u, r.teamId, 'clients.manage') : admin;
       case 'trash.access': return admin || r.trash?.deletedById === u.id;
       case 'shoot.view': {
         const s = r.shoot!;
@@ -63,11 +89,11 @@ export class PermissionsService {
         if (!s.projectId) return s.createdById === u.id; // Inbox: own uploads only
         return (await this.teamRole(u, await this.projectTeam(s.projectId))) !== null;
       }
-      case 'shoot.edit': case 'shoot.delete': {
+      case 'shoot.edit': case 'shoot.delete': case 'share.create': case 'shoot.export': {
         const s = r.shoot!;
         if (!(await this.can(u, 'shoot.view', r))) return false;
         if (admin || (!s.projectId && s.createdById === u.id)) return true;
-        return this.atLeast(u, await this.projectTeam(s.projectId), action === 'shoot.edit' ? 'editor' : 'manager');
+        return this.has(u, await this.projectTeam(s.projectId), SHOOT_PERM[action]);
       }
       case 'share.delete': return r.share!.createdById === u.id || admin || this.can(u, 'shoot.edit', r);
     }
@@ -80,13 +106,14 @@ export class PermissionsService {
       case 'org.admin': case 'settings.manage': throw fail(403, 'Only admins can do this');
       case 'trash.purge': throw fail(403, 'Only admins can empty the Trash');
       case 'trash.access': throw fail(404, 'Not in the Trash');
-      case 'team.manage': throw fail(403, 'Only team managers can do this');
+      case 'team.manage': case 'project.manage': throw fail(403, 'Your role in this team does not allow this');
       case 'team.edit': throw fail(403, 'You cannot change this team’s work');
-      case 'client.manage': throw fail(403, r.teamId ? 'Only team managers can do this' : 'Only admins can do this');
+      case 'client.manage': throw fail(403, r.teamId ? 'Your role in this team does not allow this' : 'Only admins can do this');
       case 'shoot.view': throw fail(404, 'Shoot not found'); // 404, not 403: don't reveal it exists
-      case 'shoot.edit': case 'shoot.delete': case 'share.delete':
+      case 'shoot.edit': case 'shoot.delete': case 'share.delete': case 'share.create': case 'shoot.export':
         await this.require(u, 'shoot.view', r);
-        throw fail(403, action === 'shoot.delete' ? 'Only admins and team managers can delete footage' : 'You cannot change this team’s work');
+        throw fail(403, action === 'shoot.delete' ? 'Your role does not allow deleting footage' : action === 'share.create' ? 'Your role does not allow share links'
+          : action === 'shoot.export' ? 'Your role does not allow sending footage to Resolve' : 'You cannot change this team’s work');
     }
   }
 

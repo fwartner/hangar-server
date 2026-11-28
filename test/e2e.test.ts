@@ -627,3 +627,47 @@ test('import queue: retry failed jobs, clear finished ones', async () => {
   assert.ok(cleared >= 2);
   assert.equal((await (await api('/api/status')).json()).recent.length, 0);
 });
+
+test('custom roles: permission sets per team, the apps see the base role, deleting falls back', async () => {
+  token = admin;
+  const builtIn = await (await api('/api/roles')).json();
+  assert.deepEqual(builtIn.roles.map((r: any) => r.id), ['manager', 'editor', 'viewer']);
+  assert.equal((await api('/api/roles', { method: 'POST', json: { name: 'Editor' } })).status, 400, 'built-in names are taken');
+  assert.equal((await api('/api/roles', { method: 'POST', json: { name: 'X', perms: ['nope'] } })).status, 400);
+  const role = await (await api('/api/roles', { method: 'POST', json: { name: 'Freelancer', base: 'editor', perms: ['footage.edit', 'resolve.export'] } })).json();
+  assert.equal((await api('/api/roles', { method: 'POST', json: { name: 'Freelancer' } })).status, 409);
+
+  const team = await (await api('/api/teams', { method: 'POST', json: { name: 'Freelance crew' } })).json();
+  const project = await (await api('/api/projects', { method: 'POST', json: { name: 'Night timelapse', teamId: team.id } })).json();
+  const synced = await (await api('/api/sync?since=0')).json(), shoot = synced.shoots[0];
+  assert.equal((await api('/api/shoots/' + shoot.id, { method: 'PATCH', json: { projectId: project.id } })).status, 200);
+  const asset = synced.assets.find((a: any) => a.shootId === shoot.id);
+  const freelancerPw = randomUUID();
+  const made = await (await api('/api/users', { method: 'POST', json: { name: 'Lena', email: 'freelancer@example.com', password: freelancerPw } })).json();
+  const lena = made.user ?? made;
+  assert.equal((await api(`/api/teams/${team.id}/members/${lena.id}`, { method: 'PUT', json: { role: 'boss' } })).status, 400);
+  const t = await (await api(`/api/teams/${team.id}/members/${lena.id}`, { method: 'PUT', json: { role: role.id } })).json();
+  assert.deepEqual(t.members.map((m: any) => [m.role, m.roleName]), [['editor', 'Freelancer']], 'apps read the base role');
+
+  token = (await login('freelancer@example.com', freelancerPw)).token;
+  const meNow = await (await api('/api/me')).json();
+  assert.deepEqual(meNow.teams[0].perms, ['footage.edit', 'resolve.export']);
+  assert.equal((await api('/api/assets/' + asset.id, { method: 'PATCH', json: { rating: 4 } })).status, 200, 'footage.edit');
+  assert.equal((await api('/api/shares', { method: 'POST', json: { shootId: shoot.id } })).status, 403, 'no shares.create');
+  assert.equal((await api('/api/tasks', { method: 'POST', json: { projectId: project.id, title: 'Grade' } })).status, 403, 'no work.edit');
+  assert.equal((await api(`/api/shoots/${shoot.id}/manifest`)).status, 200, 'resolve.export');
+  assert.equal((await api('/api/roles', { method: 'POST', json: { name: 'Mine' } })).status, 403, 'admins make roles');
+
+  token = admin;
+  assert.equal((await api('/api/roles/' + role.id, { method: 'PATCH', json: { perms: ['footage.edit', 'shares.create'] } })).status, 200);
+  assert.equal((await (await api('/api/roles')).json()).roles.find((r: any) => r.id === role.id).people, 1);
+  token = (await login('freelancer@example.com', freelancerPw)).token;
+  assert.equal((await api('/api/shares', { method: 'POST', json: { shootId: shoot.id } })).status, 200, 'changes apply at once');
+  assert.equal((await api(`/api/shoots/${shoot.id}/manifest`)).status, 403);
+
+  token = admin;
+  assert.equal((await api('/api/roles/' + role.id, { method: 'DELETE' })).status, 204);
+  token = (await login('freelancer@example.com', freelancerPw)).token;
+  assert.equal((await api('/api/tasks', { method: 'POST', json: { projectId: project.id, title: 'Grade' } })).status, 200, 'back to editor');
+  token = admin;
+});

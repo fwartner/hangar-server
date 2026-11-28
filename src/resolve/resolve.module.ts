@@ -21,7 +21,7 @@ export class ResolveController {
   private async selected(user: User, id: string, q: Q) {
     const row = await this.db.shoot.findUnique({ where: { id } });
     if (!row) throw fail(404, 'Shoot not found');
-    await this.perms.require(user, 'shoot.view', { shoot: row });
+    await this.perms.require(user, 'shoot.export', { shoot: row });
     const shoot = (await getShoot(this.db, id))!;
     const minRating = Math.min(5, Math.max(0, Number(q.minRating) || 0));
     const proxy = q.media === 'proxy';

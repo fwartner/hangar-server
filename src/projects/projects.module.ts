@@ -47,7 +47,7 @@ export class ProjectsController {
     const f = fields(b);
     if (!f.name) throw fail(400, 'Project name required');
     const team = await this.team(b.teamId);
-    await this.perms.require(user, 'team.manage', { teamId: team.id });
+    await this.perms.require(user, 'project.manage', { teamId: team.id });
     await this.checkClient(b.clientId);
     const p = await this.db.tx(async (tx) => tx.project.create({ data: { name: f.name!, clientId: b.clientId ? String(b.clientId) : null,
       teamId: team.id, status: f.status ?? 'planning', startsOn: f.startsOn ?? null, dueOn: f.dueOn ?? null, description: f.description ?? '',
@@ -59,9 +59,9 @@ export class ProjectsController {
   @Patch(':id')
   async update(@CurrentUser() user: User, @Param('id') id: string, @Body() b: ProjectDto) {
     const p = await this.row(id);
-    await this.perms.require(user, 'team.manage', { teamId: p.teamId });
+    await this.perms.require(user, 'project.manage', { teamId: p.teamId });
     const moves = b.teamId !== undefined && b.teamId !== p.teamId;
-    if (moves) await this.perms.require(user, 'team.manage', { teamId: (await this.team(b.teamId)).id });
+    if (moves) await this.perms.require(user, 'project.manage', { teamId: (await this.team(b.teamId)).id });
     if (b.clientId !== undefined) await this.checkClient(b.clientId);
     const data = changes({ ...fields(b), clientId: b.clientId === undefined ? undefined : b.clientId ? String(b.clientId) : null,
       teamId: moves ? String(b.teamId) : undefined });
@@ -76,7 +76,7 @@ export class ProjectsController {
   @Delete(':id') @HttpCode(204)
   async remove(@CurrentUser() user: User, @Param('id') id: string) {
     const p = await this.row(id);
-    await this.perms.require(user, 'team.manage', { teamId: p.teamId });
+    await this.perms.require(user, 'project.manage', { teamId: p.teamId });
     await this.db.tx(async (tx) => {
       await tx.shoot.updateMany({ where: { projectId: p.id }, data: { projectId: null, seq: await nextSeq(tx) } }); // back to the Inbox
       await tx.project.delete({ where: { id: p.id } });

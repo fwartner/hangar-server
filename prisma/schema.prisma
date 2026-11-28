@@ -95,6 +95,9 @@ model TeamMember {
   teamId    String   @map("team_id")
   userId    String   @map("user_id")
   role      String   @default("editor")
+  /// A custom role overrides the built-in permissions of `role`; `role` stays its base for the apps.
+  roleId    String?  @map("role_id")
+  customRole Role?   @relation(fields: [roleId], references: [id], onDelete: SetNull)
   team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now()) @map("created_at")
@@ -102,6 +105,19 @@ model TeamMember {
 
   @@id([teamId, userId])
   @@map("team_members")
+}
+
+/// A custom team role: a named set of permissions (see PERMS in src/permissions/permissions.service.ts).
+model Role {
+  id        String       @id @default(uuid(7))
+  name      String       @unique
+  base      String       @default("editor")
+  perms     Json         @default("[]")
+  createdAt DateTime     @default(now()) @map("created_at")
+  updatedAt DateTime     @updatedAt @map("updated_at")
+  members   TeamMember[]
+
+  @@map("roles")
 }
 
 model Client {

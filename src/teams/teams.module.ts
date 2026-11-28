@@ -57,9 +57,12 @@ export class TeamsController {
     const team = await this.row(id);
     await this.perms.require(user, 'team.manage', { teamId: team.id });
     if (!await this.db.user.findUnique({ where: { id: userId } })) throw fail(404, 'User not found');
-    const role = TEAM_ROLES.includes(b.role as TeamRole) ? b.role as TeamRole : 'editor';
+    // A built-in role, or a custom role's id (stored with its base role, which is what the apps show).
+    const custom = typeof b.role === 'string' && !TEAM_ROLES.includes(b.role as TeamRole) ? await this.db.role.findUnique({ where: { id: b.role } }).catch(() => null) : null;
+    if (b.role !== undefined && !custom && !TEAM_ROLES.includes(b.role as TeamRole)) throw fail(400, 'Unknown role');
+    const role = custom ? custom.base : (b.role as TeamRole | undefined) ?? 'editor', roleId = custom?.id ?? null;
     await this.db.tx(async (tx) => {
-      await tx.teamMember.upsert({ where: { teamId_userId: { teamId: team.id, userId } }, create: { teamId: team.id, userId, role }, update: { role } });
+      await tx.teamMember.upsert({ where: { teamId_userId: { teamId: team.id, userId } }, create: { teamId: team.id, userId, role, roleId }, update: { role, roleId } });
       await tx.team.update({ where: { id: team.id }, data: { seq: await nextSeq(tx) } });
       await accessChanged(tx);
     });
