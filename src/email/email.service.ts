@@ -4,25 +4,37 @@ import { fail } from '../common/util';
 import { Events } from '../events';
 import { DbService } from '../prisma/db.service';
 import { SettingsService } from '../settings/settings.service';
+import { type Brand, type Content, renderHtml, renderText } from './layout';
 import { type Mail, sendPostmark, sendSmtp } from './mailer';
 
-const T = {
+type Tpl = { subject: string; heading: string; paragraphs: string[]; button?: [label: string, urlVar: string]; footnote?: string };
+const T: Record<'en' | 'de', Record<'test' | 'invite' | 'share' | 'deleted' | 'failed', Tpl>> = {
   en: {
-    test: ['Hangar test email', 'Email from {name} works.\n\nSent with {provider} to {to}.'],
-    invite: ['You have been invited to {name}', 'An account on {name} was created for you ({to}).\n\nSign in: {url}\nYour admin gives you the temporary password; you set your own after the first sign-in.'],
-    share: ['Share link: {shoot}', 'Your share link for "{shoot}":\n\n{link}'],
-    deleted: ['Footage deleted: {label}', '{who} moved "{label}" to the Trash.\n\nIt can be restored until it is removed for good: {url}'],
-    failed: ['Import failed: {file}', 'Hangar could not import {file}:\n\n{error}\n\nServer page: {url}'],
+    test: { subject: 'Test email from {name}', heading: 'Email works', paragraphs: ['This is a test from {name}. It was sent with {providerLabel} to {to}.', 'Invitations, share links and alerts will arrive like this.'] },
+    invite: { subject: 'You have been invited to {name}', heading: 'Welcome to {name}', paragraphs: ['An account was created for you ({to}).', 'Your admin gives you a temporary password. After the first sign-in you choose your own.'], button: ['Sign in', 'url'] },
+    share: { subject: 'Share link for {shoot}', heading: 'Your share link is ready', paragraphs: ['Anyone with this link can watch "{shoot}". Send it to your client or keep it for later.'], button: ['Open share page', 'link'] },
+    deleted: { subject: 'Moved to Trash: {label}', heading: 'Footage moved to the Trash', paragraphs: ['{who} moved "{label}" to the Trash.', 'You can restore it until it is removed for good.'], button: ['Open Trash', 'url'], footnote: 'You get this because you are an admin.' },
+    failed: { subject: 'Import failed: {file}', heading: 'An import failed', paragraphs: ['Hangar could not import {file}.', '{error}'], button: ['Open server page', 'url'], footnote: 'You get this because you are an admin.' },
   },
   de: {
-    test: ['Hangar Test-E-Mail', 'E-Mail von {name} funktioniert.\n\nGesendet mit {provider} an {to}.'],
-    invite: ['Einladung zu {name}', 'Für dich wurde ein Konto bei {name} angelegt ({to}).\n\nAnmelden: {url}\nDas vorläufige Passwort bekommst du von deinem Admin; nach der ersten Anmeldung legst du dein eigenes fest.'],
-    share: ['Freigabe-Link: {shoot}', 'Dein Freigabe-Link für „{shoot}“:\n\n{link}'],
-    deleted: ['Material gelöscht: {label}', '{who} hat „{label}“ in den Papierkorb verschoben.\n\nWiederherstellen ist möglich, bis es endgültig entfernt wird: {url}'],
-    failed: ['Import fehlgeschlagen: {file}', 'Hangar konnte {file} nicht importieren:\n\n{error}\n\nServer-Seite: {url}'],
+    test: { subject: 'Test-E-Mail von {name}', heading: 'E-Mail funktioniert', paragraphs: ['Das ist ein Test von {name}. Gesendet mit {providerLabel} an {to}.', 'Einladungen, Freigabe-Links und Hinweise kommen so bei dir an.'] },
+    invite: { subject: 'Einladung zu {name}', heading: 'Willkommen bei {name}', paragraphs: ['Für dich wurde ein Konto angelegt ({to}).', 'Das vorläufige Passwort bekommst du von deinem Admin. Nach der ersten Anmeldung legst du dein eigenes fest.'], button: ['Anmelden', 'url'] },
+    share: { subject: 'Freigabe-Link für {shoot}', heading: 'Dein Freigabe-Link ist bereit', paragraphs: ['Mit diesem Link kann jede Person „{shoot}“ ansehen. Schick ihn an deine Kundschaft oder heb ihn auf.'], button: ['Freigabe öffnen', 'link'] },
+    deleted: { subject: 'In den Papierkorb verschoben: {label}', heading: 'Material im Papierkorb', paragraphs: ['{who} hat „{label}“ in den Papierkorb verschoben.', 'Du kannst es wiederherstellen, bis es endgültig entfernt wird.'], button: ['Papierkorb öffnen', 'url'], footnote: 'Du bekommst diese E-Mail, weil du Admin bist.' },
+    failed: { subject: 'Import fehlgeschlagen: {file}', heading: 'Ein Import ist fehlgeschlagen', paragraphs: ['Hangar konnte {file} nicht importieren.', '{error}'], button: ['Server-Seite öffnen', 'url'], footnote: 'Du bekommst diese E-Mail, weil du Admin bist.' },
   },
-} as const;
+};
 type Template = keyof typeof T.en;
+const PROVIDER_LABEL: Record<string, string> = { postmark: 'Postmark', smtp: 'SMTP' };
+
+/** Subject, HTML and text for a template; pure, so tests can call it. */
+export function compose(template: Template, lang: string, brand: Brand, vars: Record<string, string>): Omit<Mail, 'to'> {
+  const t = T[lang === 'de' ? 'de' : 'en'][template];
+  const fill = (s: string) => s.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
+  const content: Content = { heading: fill(t.heading), paragraphs: t.paragraphs.map(fill).filter(Boolean), footnote: t.footnote,
+    button: t.button && vars[t.button[1]] ? { label: t.button[0], url: vars[t.button[1]] } : undefined };
+  return { subject: fill(t.subject), text: renderText(brand, content), html: renderHtml(brand, content, lang) };
+}
 
 /** Sends mail with the provider from the settings and turns domain events into notifications. */
 @Injectable()
@@ -39,12 +51,10 @@ export class EmailService {
   async send(to: string, template: Template, vars: Record<string, string> = {}) {
     const s = this.settings;
     if (!this.configured()) throw fail(400, 'Email is not configured: pick a provider and fill in its settings and a from address');
-    const name = s.get('workspace.name'), url = `${s.get('workspace.publicUrl')}/admin`;
-    const all: Record<string, string> = { name, url, to, provider: s.get('email.provider'), ...vars };
-    const fill = (t: string) => t.replace(/\{(\w+)\}/g, (_, k) => all[k] ?? '');
-    const [subject, body] = T[s.get('workspace.emailLanguage')][template];
-    const address = s.get('workspace.businessAddress');
-    const mail: Mail = { to, subject: fill(subject), text: fill(body) + `\n\n-- \n${name}${address ? `\n${address}` : ''}\n` };
+    const name = s.get('workspace.name'), base = s.get('workspace.publicUrl'), provider = s.get('email.provider');
+    const url = base ? `${base}/admin${template === 'deleted' ? '#trash' : template === 'failed' ? '#server' : ''}` : '';
+    const brand: Brand = { name, logo: s.get('workspace.logo'), accent: s.get('workspace.accentColor'), address: s.get('workspace.businessAddress') };
+    const mail: Mail = { to, ...compose(template, s.get('workspace.emailLanguage'), brand, { name, url, to, providerLabel: PROVIDER_LABEL[provider] ?? provider, ...vars }) };
     const from = { address: s.get('email.fromAddress'), name: s.get('email.senderName') || name };
     if (s.get('email.provider') === 'postmark') await sendPostmark(s.get('email.postmarkToken'), from, mail);
     else await sendSmtp({ host: s.get('email.smtpHost'), port: s.get('email.smtpPort'), user: s.get('email.smtpUser'), password: s.get('email.smtpPassword') }, from, mail);

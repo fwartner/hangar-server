@@ -33,7 +33,11 @@ const json = async (path: string, init: RequestInit & { json?: unknown } = {}, s
   return body;
 };
 const setting = (groups: any[], key: string) => groups.flatMap((g) => g.settings).find((s) => s.key === key);
-const decoded = (m: { data: string }) => Buffer.from(m.data.split('\r\n\r\n')[1].replace(/\r\n/g, ''), 'base64').toString();
+/** Text part of a sent mail (plain or multipart/alternative), base64-decoded. */
+const decoded = (m: { data: string }) => {
+  const part = /Content-Type: text\/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n([A-Za-z0-9+/=\r\n]+)/.exec(m.data);
+  return Buffer.from((part?.[1] ?? m.data.split('\r\n\r\n')[1]).replace(/\r\n/g, ''), 'base64').toString();
+};
 async function mailTo(to: string) {
   for (let i = 0; i < 100; i++) { const m = mails.find((x) => x.to === to); if (m) return m; await sleep(50); }
   throw new Error(`no mail to ${to}`);
@@ -133,7 +137,7 @@ test('settings: GET grouped with sources, env locks, PATCH validation, secrets, 
   const testMail = await mailTo('admin@example.com');
   assert.equal(testMail.from, 'hangar@example.com');
   assert.match(testMail.data, /^From: Northlight Films <hangar@example.com>/m);
-  assert.match(decoded(testMail), /Email from Northlight Films works/);
+  assert.match(decoded(testMail), /This is a test from Northlight Films/);
 
   // Password policy from settings; new users get an invitation email.
   await json('/api/admin/settings', { method: 'PATCH', json: { 'security.passwordMinLength': 40 } });
