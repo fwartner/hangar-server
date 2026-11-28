@@ -9,8 +9,9 @@ import { type Mail, sendPostmark, sendSmtp } from './mailer';
 import { DIGEST_GROUPS, type DigestGroup, digestDue, type PersonalKind, prefsOf, wantsNow } from './prefs';
 
 type Tpl = { subject: string; heading: string; paragraphs: string[]; button?: [label: string, urlVar: string]; footnote?: string };
-const T: Record<'en' | 'de', Record<'test' | 'invite' | 'share' | 'deleted' | 'failed' | 'mention' | 'delivery' | 'decision' | 'task' | 'callsheet' | 'reminder' | 'code' | 'digest', Tpl>> = {
+const T: Record<'en' | 'de', Record<'test' | 'invite' | 'share' | 'deleted' | 'failed' | 'mention' | 'delivery' | 'decision' | 'task' | 'callsheet' | 'reminder' | 'code' | 'digest' | 'portal', Tpl>> = {
   en: {
+    portal: { subject: 'Your deliveries from {name}', heading: 'Your deliveries', paragraphs: ['Everything {name} delivered for {client}, in one place.', 'The link works for 30 days. After that, ask for a new one on the page.'], button: ['Open your deliveries', 'link'], footnote: 'You get this because a link was asked for {to}. If that wasn\'t you, you can ignore it.' },
     test: { subject: 'Test email from {name}', heading: 'Email works', paragraphs: ['This is a test from {name}. It was sent with {providerLabel} to {to}.', 'Invitations, share links and alerts will arrive like this.'] },
     invite: { subject: 'You have been invited to {name}', heading: 'Welcome to {name}', paragraphs: ['An account was created for you ({to}).', 'Your admin gives you a temporary password. After the first sign-in you choose your own.'], button: ['Sign in', 'url'] },
     share: { subject: 'Share link for {shoot}', heading: 'Your share link is ready', paragraphs: ['Anyone with this link can watch "{shoot}". Send it to your client or keep it for later.'], button: ['Open share page', 'link'] },
@@ -26,6 +27,7 @@ const T: Record<'en' | 'de', Record<'test' | 'invite' | 'share' | 'deleted' | 'f
     mention: { subject: '{who} mentioned you on {clip}', heading: '{who} mentioned you', paragraphs: ['On {clip} in "{shoot}"{at}:', '{body}'], button: ['Open the clip', 'link'], footnote: 'You get this because someone mentioned you in Hangar.' },
   },
   de: {
+    portal: { subject: 'Deine Lieferungen von {name}', heading: 'Deine Lieferungen', paragraphs: ['Hier findest du alles, was {name} für {client} geliefert hat, an einem Ort.', 'Der Link funktioniert 30 Tage. Danach kannst du auf der Seite einen neuen anfordern.'], button: ['Lieferungen öffnen', 'link'], footnote: 'Du bekommst diese E-Mail, weil ein Link für {to} angefordert wurde. Warst du das nicht, kannst du sie ignorieren.' },
     test: { subject: 'Test-E-Mail von {name}', heading: 'E-Mail funktioniert', paragraphs: ['Das ist ein Test von {name}. Gesendet mit {providerLabel} an {to}.', 'Einladungen, Freigabe-Links und Hinweise kommen so bei dir an.'] },
     invite: { subject: 'Einladung zu {name}', heading: 'Willkommen bei {name}', paragraphs: ['Für dich wurde ein Konto angelegt ({to}).', 'Das vorläufige Passwort bekommst du von deinem Admin. Nach der ersten Anmeldung legst du dein eigenes fest.'], button: ['Anmelden', 'url'] },
     share: { subject: 'Freigabe-Link für {shoot}', heading: 'Dein Freigabe-Link ist bereit', paragraphs: ['Mit diesem Link kann jede Person „{shoot}“ ansehen. Schick ihn an deine Kundschaft oder heb ihn auf.'], button: ['Freigabe öffnen', 'link'] },

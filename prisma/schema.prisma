@@ -127,14 +127,31 @@ model Client {
   email     String    @default("")
   phone     String    @default("")
   notes     String    @default("")
+  /// The contact (email) may sign in to the client portal with a magic link.
+  portal    Boolean   @default(false)
   teamId    String?   @map("team_id")
   team      Team?     @relation(fields: [teamId], references: [id], onDelete: SetNull)
   seq       Int
   createdAt DateTime  @default(now()) @map("created_at")
   updatedAt DateTime  @updatedAt @map("updated_at")
   projects  Project[]
+  portalLinks PortalLink[]
 
   @@map("clients")
+}
+
+/// Magic link into the client portal (/p/:token); only the sha256 is stored. Works until it expires.
+model PortalLink {
+  id        String   @id @default(uuid(7))
+  hash      String   @unique
+  clientId  String   @map("client_id")
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([clientId])
+  @@map("portal_links")
 }
 
 model Project {

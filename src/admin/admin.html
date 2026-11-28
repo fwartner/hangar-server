@@ -517,6 +517,7 @@ document.addEventListener('click', (e) => {
   if (b.id === 'newRole') return roleForm().then((v) => v && act(() => api('/api/roles', { method: 'POST', json: { name: v.name, base: v.base, perms: rolesData.roles.find((x) => x.id === v.from).perms } })));
   if (d.editrole) { const r = rolesData.roles.find((x) => x.id === d.editrole); return roleForm(r).then((v) => v && act(() => api('/api/roles/' + r.id, { method: 'PATCH', json: v }))); }
   if (d.delrole) return confirm('Delete this role? Its people keep their base role.') && act(() => api('/api/roles/' + d.delrole, { method: 'DELETE' }));
+  if (d.portallink) return api(`/api/clients/${d.portallink}/portal-link`, { method: 'POST' }).then((r) => { b.textContent = 'Sent to ' + r.to; b.disabled = true; }, (err) => alert(err.message));
   if (d.revoke) return confirm('Revoke this token? Assistants using it lose access at once.') && act(() => api('/api/devices/' + d.revoke, { method: 'DELETE' }));
   if (d.copy) { const el = $(d.copy); navigator.clipboard.writeText(el.value).then(() => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1500); }); return; }
   if (d.retryjob) return act(() => api(`/api/admin/jobs/${d.retryjob}/retry`, { method: 'POST' }));
@@ -531,6 +532,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('change', (e) => {
   const d = e.target.dataset;
   if (d.shoot) act(() => api('/api/shoots/' + d.shoot, { method: 'PATCH', json: { projectId: e.target.value || null } }));
+  if (d.portal) act(() => api('/api/clients/' + d.portal, { method: 'PATCH', json: { portal: e.target.checked } }));
   if (d.roleperm) { const [id] = d.roleperm.split('|'), r = rolesData.roles.find((x) => x.id === id);
     const perms = [...document.querySelectorAll(`[data-roleperm^="${CSS.escape(id)}|"]`)].filter((x) => x.checked).map((x) => x.dataset.roleperm.split('|')[1]);
     act(() => api('/api/roles/' + r.id, { method: 'PATCH', json: { perms } })); }

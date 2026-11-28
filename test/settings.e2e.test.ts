@@ -163,6 +163,37 @@ test('settings: GET grouped with sources, env locks, PATCH validation, secrets, 
   assert.equal((await json('/api/workspace')).name, 'Northlight Films');
   token = admin;
 
+  // Client portal: a magic link by email, every sent delivery for the client, no hint who is a client.
+  const team = await json('/api/teams', { method: 'POST', json: { name: 'Crew' } });
+  const client = await json('/api/clients', { method: 'POST', json: { name: 'Port Authority', email: 'Jana@Port.example', teamId: team.id } });
+  assert.equal(client.portal, false);
+  assert.equal((await json(`/api/clients/${client.id}/portal-link`, { method: 'POST' }, 400)).error, 'Turn on the client portal first');
+  assert.equal((await json('/api/clients/' + client.id, { method: 'PATCH', json: { portal: true } })).portal, true);
+  const project = await json('/api/projects', { method: 'POST', json: { name: 'Harbour film', teamId: team.id, clientId: client.id } });
+  const pc = new pg.Client({ connectionString: db.url }); await pc.connect();
+  await pc.query(`INSERT INTO deliveries (id, project_id, title, token, status, sent_at, updated_at) VALUES ($1, $2, 'Image film, cut 3', 'portal-tok', 'approved', now(), now()),
+    ($3, $2, 'Draft cut', 'draft-tok', 'draft', NULL, now())`, [randomUUID(), project.id, randomUUID()]);
+  await pc.end();
+  const form = (email: string) => fetch(base + '/p', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email }) });
+  const asked = await form('nobody@example.com');
+  assert.equal(asked.status, 200);
+  assert.match(await asked.text(), /If this address has access/);
+  assert.equal((await form('jana@port.example')).status, 200);
+  const portalMail = decoded(await mailTo('Jana@Port.example'));
+  const link = /https:\/\/hangar\.example\.com\/p\/([\w-]+)/.exec(portalMail)!;
+  assert.ok(link, portalMail);
+  const view = await fetch(base + '/p/' + link[1]);
+  assert.equal(view.status, 200);
+  const body = await view.text();
+  assert.match(body, /Deliveries for Port Authority/);
+  assert.match(body, /href="\/d\/portal-tok"/);
+  assert.match(body, /Approved/);
+  assert.doesNotMatch(body, /Draft cut/, 'drafts stay hidden');
+  assert.equal((await json(`/api/clients/${client.id}/portal-link`, { method: 'POST' })).to, 'Jana@Port.example');
+  assert.equal((await fetch(base + '/p/not-a-token')).status, 404);
+  await json('/api/clients/' + client.id, { method: 'PATCH', json: { portal: false } });
+  assert.equal((await fetch(base + '/p/' + link[1])).status, 404, 'turning the portal off closes old links');
+
   // Clearing a secret and resetting a value to its default.
   ({ groups } = await json('/api/admin/settings', { method: 'PATCH', json: { 'email.smtpPassword': '', 'import.shootGapHours': null } }));
   assert.deepEqual(setting(groups, 'email.smtpPassword').value, { set: false });
