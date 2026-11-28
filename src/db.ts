@@ -62,6 +62,7 @@ const COLUMNS: [table: string, column: string, def: string][] = [
   ['shoots', 'notes', "TEXT NOT NULL DEFAULT ''"],
   ['shoots', 'created_by', 'TEXT'],
   ['jobs', 'user_id', 'TEXT'],
+  ['uploads', 'modified_at', 'TEXT'],
 ];
 
 export function openDb(file: string): Db {
@@ -143,8 +144,10 @@ export function assetsOfShoot(db: Db, shootId: string) {
 }
 
 /** Bump a shoot and all its assets: camera rolls and totals may have shifted. */
-export function touchShoot(db: Db, shootId: string) {
+export function touchShoot(db: Db, shootId: string, alsoProject: string | null = null) {
   const seq = nextSeq(db);
   db.prepare('UPDATE shoots SET seq = ? WHERE id = ?').run(seq, shootId);
   db.prepare('UPDATE assets SET seq = ? WHERE shoot_id = ?').run(seq, shootId);
+  // The project's totals (shoots, clips, size) changed too; `alsoProject` = the project a shoot just left.
+  db.prepare('UPDATE projects SET seq = ? WHERE id IN (SELECT project_id FROM shoots WHERE id = ?) OR id = ?').run(seq, shootId, alsoProject);
 }

@@ -33,6 +33,8 @@ before(async () => {
     '-metadata', 'com.apple.quicktime.creationdate=2026-11-05T17:31:00+0100',
     '-metadata', 'com.apple.quicktime.location.ISO6709=+53.5626+010.0134/', join(dir, 'IMG_8018.MOV'));
   ff('-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=25:d=2', '-c:v', 'libx264', '-metadata', 'creation_time=2026-10-19T07:02:00Z', join(dir, 'C0001.MP4'));
+  // A screen recording: no capture date inside the file at all.
+  ff('-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=30:d=1', '-c:v', 'libx264', '-fflags', '+bitexact', '-map_metadata', '-1', join(dir, 'Recording.mp4'));
   writeFileSync(join(dir, 'cities.txt'), '1\tHamburg\tHamburg\t\t53.55073\t9.99302\n2\tMunich\tMunich\t\t48.13743\t11.57549\n');
 
   server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'src/main.ts'], {
@@ -47,9 +49,9 @@ before(async () => {
 });
 after(() => server?.kill());
 
-async function upload(file: string, chunks = 1) {
+async function upload(file: string, chunks = 1, modifiedAt?: string) {
   const data = readFileSync(file), name = file.split('/').pop()!;
-  const { id } = await (await api('/api/uploads', { method: 'POST', json: { name, size: data.length } })).json();
+  const { id } = await (await api('/api/uploads', { method: 'POST', json: { name, size: data.length, modifiedAt } })).json();
   const step = Math.ceil(data.length / chunks);
   for (let off = 0; off < data.length; off += step) {
     const head = await api(`/api/uploads/${id}`, { method: 'HEAD' });
@@ -90,15 +92,18 @@ test('admin from env, import from upload and watch folder, sync, stream, share, 
   // 2) resumable upload in 3 chunks, 3) single-shot upload, 4) duplicate upload
   await upload(join(dir, 'IMG_8018.MOV'), 3);
   await upload(join(dir, 'C0001.MP4'));
+  await upload(join(dir, 'Recording.mp4'), 1, '2026-07-02T00:26:28Z');
   await upload(join(dir, 'IMG_8018.MOV'));
-  const status = await waitForQueue(4);
+  const status = await waitForQueue(5);
   assert.equal(status.queue.failed, 0, JSON.stringify(status.recent));
   assert.deepEqual(Object.keys(status.storage).sort(), ['cache', 'free', 'library']);
   assert.ok(status.recent.some((j: any) => j.result === 'duplicate'));
 
   const all = await (await api('/api/sync?since=0')).json();
-  assert.equal(all.shoots.length, 2);
-  assert.equal(all.assets.length, 3);
+  assert.equal(all.shoots.length, 3);
+  assert.equal(all.assets.length, 4);
+  // no date inside the file: the client's modification date is used, not the upload time
+  assert.equal(all.assets.find((a: any) => a.fileName === 'Recording.mp4').capturedAt, '2026-07-02T00:26:28.000Z');
   const nov = all.shoots.find((s: any) => s.startAt.startsWith('2026-11-05'));
   assert.equal(nov.name, 'Hamburg');
   assert.equal(nov.assetCount, 2);
@@ -200,7 +205,10 @@ test('teams, clients, projects and who sees what', async () => {
   // join as viewer, shoot goes into the project → member gets a full copy with it
   token = admin;
   await api(`/api/teams/${team.id}/members/${member.user ? member.user.id : member.id}`, { method: 'PUT', json: { role: 'viewer' } });
+  const beforeMove = (await (await api('/api/sync?since=0')).json()).seq;
   const moved = await (await api(`/api/shoots/${nov.id}`, { method: 'PATCH', json: { projectId: project.id, notes: 'Day 1' } })).json();
+  const afterMove = await (await api(`/api/sync?since=${beforeMove}`)).json();
+  assert.equal(afterMove.projects.find((p: any) => p.id === project.id)?.shootCount, 1, 'project totals sync after a move');
   assert.equal(moved.projectId, project.id);
   token = mia.token;
   view = await (await api(`/api/sync?since=${cursor}`)).json();

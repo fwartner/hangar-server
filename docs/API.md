@@ -99,7 +99,7 @@ Asset = {
 
 ## Uploads (resumable)
 
-1. `POST /api/uploads` `{ name, size }` → `{ id, offset }`
+1. `POST /api/uploads` `{ name, size, modifiedAt? }` → `{ id, offset }` (`modifiedAt`: the file's modification date, used as capture date when the file has none inside)
 2. `PATCH /api/uploads/:id` with header `Upload-Offset: <n>` and the raw bytes from `n` on → `204`, header `Upload-Offset`.
    Send the whole remainder in one request (works with background `URLSession` upload tasks) or in chunks.
 3. `HEAD /api/uploads/:id` → header `Upload-Offset` (resume point after a lost connection).
