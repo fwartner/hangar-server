@@ -118,7 +118,7 @@ const data = { teams: [], projects: [], clients: [], shoots: [], assets: [], use
 async function api(path, opts = {}) {
   const r = await fetch(path, { ...opts, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) },
     body: opts.json !== undefined ? JSON.stringify(opts.json) : undefined });
-  if (r.status === 401 && path !== '/api/login') { signOut(); throw new Error('Signed out'); }
+  if (r.status === 401 && path !== '/api/login' && !path.startsWith('/api/passkeys/')) { signOut(); throw new Error('Signed out'); }
   if (r.status === 204) return null;
   const out = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(out.error || 'Request failed (' + r.status + ')'), { errors: out.errors || {} });
@@ -277,7 +277,7 @@ const pages = {
     </table></div>`;
   },
   async account() {
-    const [np, tf] = me.user.mustChangePassword ? [null, null] : await Promise.all([api('/api/me/notifications').catch(() => null), api('/api/me/2fa').catch(() => null)]);
+    const [np, tf, pk] = me.user.mustChangePassword ? [null, null, null] : await Promise.all([api('/api/me/notifications').catch(() => null), api('/api/me/2fa').catch(() => null), api('/api/me/passkeys').catch(() => null)]);
     return `<div class="bar"><h1>Your account</h1></div>${me.user.mustChangePassword ? '<p class="note">You signed in with a generated password. Set your own email and password to continue.</p>' : ''}
       <form id="accountForm" class="grid" style="max-width:640px" autocomplete="off">
         <label>Name<input name="name" value="${esc(me.user.name)}"></label><label>Email<input name="email" type="email" value="${esc(me.user.email)}"></label>
@@ -290,6 +290,9 @@ const pages = {
       ${tf ? `<h2 style="margin:40px 0 4px">Two-factor sign-in</h2><div id="tfBox" style="max-width:640px">${tf.enabled
         ? `<p class="lede" style="margin:4px 0 12px">On. Signing in asks for a code from your authenticator app. ${tf.backupCodesLeft} backup ${tf.backupCodesLeft === 1 ? 'code' : 'codes'} left.</p><form id="tfOff" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap"><label style="flex:1;min-width:220px">Current password to turn it off<input type="password" name="currentPassword" autocomplete="current-password" required></label><button class="btn danger">Turn off</button></form>`
         : '<p class="lede" style="margin:4px 0 12px">Off. With it on, signing in also needs a code from an authenticator app such as 1Password, Google Authenticator or the iPhone Passwords app.</p><button class="btn" id="tfSetup">Set up two-factor sign-in</button>'}<p class="err" id="tfErr"></p></div>` : ''}
+      ${pk && window.PublicKeyCredential?.parseCreationOptionsFromJSON ? `<h2 style="margin:40px 0 4px">Passkeys</h2><p class="lede" style="margin:4px 0 12px">Sign in with Touch ID, Face ID or a security key instead of typing your password.</p>
+        <div class="rows" style="max-width:640px;margin-bottom:12px">${pk.map((k) => `<div><span class="grow"><span style="font-weight:500">${esc(k.name)}</span><span class="sub">Added ${day(k.createdAt)}${k.lastUsedAt ? ', last used ' + when(k.lastUsedAt) : ''}</span></span><button class="btn" data-delpasskey="${esc(k.id)}">Remove</button></div>`).join('')}</div>
+        <button class="btn" id="addPasskey">Add a passkey</button><p class="err" id="pkErr"></p>` : ''}
       ${np ? `<h2 style="margin:40px 0 4px">Notifications</h2><p class="lede" style="margin:4px 0 16px">Choose what reaches you by email. Quiet hours hold emails back; the daily digest sums up what happened.</p>
       <form id="notifyForm" style="max-width:640px;display:flex;flex-direction:column;gap:20px"><div class="rows" style="margin:0">
         ${np.kinds.map((k) => `<div><span class="grow"><span>${esc(k.label)}</span>${k.allowed ? '' : '<span class="sub">Off for everyone in Settings &gt; Email</span>'}</span>
@@ -338,7 +341,7 @@ async function render() {
     if (!health.name) health = await api('/api/health').catch(() => ({}));
     app.innerHTML = `<main class="login-page"><form class="login" id="login"><div class="head"><span class="brand" style="padding:0 0 12px"><span class="mark" aria-hidden="true">${esc((health.name || 'H')[0])}</span></span><h1>Sign in to ${esc(health.name || 'Hangar')}</h1><p>${esc(location.host)}</p></div>
       <label>Email<input name="email" type="email" required autocomplete="username"></label>
-      <label>Password<input name="password" type="password" required autocomplete="current-password"></label><p class="err" id="loginErr" role="alert"></p><button class="btn primary">Sign in</button>
+      <label>Password<input name="password" type="password" required autocomplete="current-password"></label><p class="err" id="loginErr" role="alert"></p><button class="btn primary">Sign in</button>${window.PublicKeyCredential?.parseRequestOptionsFromJSON ? '<button class="btn" type="button" id="passkeyLogin">Sign in with a passkey</button>' : ''}
       <p class="foot">Got an invitation email? Open its link to set your password. Clients open shares from their link and don't need an account.</p></form></main>`;
     $('#login').onsubmit = async (e) => {
       e.preventDefault();

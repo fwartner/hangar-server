@@ -662,3 +662,27 @@ document.addEventListener('submit', async (e) => {
       <p class="n" style="columns:2;font-size:15px;line-height:1.9;margin:0 0 12px;user-select:all">${r.backupCodes.map(esc).join('<br>')}</p><button class="btn" data-page="account">Done</button>`;
   } catch (err) { $('#tfErr').textContent = err.message; }
 });
+
+/* Passkeys: add one on Account, sign in with one (the browser picks the person's own). Uses the browser's JSON helpers, no library. */
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  try {
+    if (b.id === 'addPasskey') {
+      const options = await api('/api/me/passkeys/options', { method: 'POST' });
+      const cred = await navigator.credentials.create({ publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(options) });
+      const name = prompt('Name this passkey', /Mac/.test(navigator.platform) ? 'Mac' : /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone' : 'This device');
+      await api('/api/me/passkeys', { method: 'POST', json: { response: cred.toJSON(), name } });
+      return render();
+    }
+    if (b.dataset.delpasskey) { if (confirm('Remove this passkey? You can still sign in with your password.')) await api('/api/me/passkeys/' + b.dataset.delpasskey, { method: 'DELETE' }); return render(); }
+    if (b.id === 'passkeyLogin') {
+      const { ticket, options } = await api('/api/passkeys/login/options', { method: 'POST' });
+      const cred = await navigator.credentials.get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(options) });
+      const r = await api('/api/passkeys/login', { method: 'POST', json: { ticket, response: cred.toJSON(), device: 'Web admin' } });
+      token = r.token; localStorage.setItem('hangar.token', token); await load(); render();
+    }
+  } catch (err) {
+    if (err.name === 'NotAllowedError' || err.name === 'AbortError') return; // the person cancelled the browser sheet
+    const el = $('#pkErr') || $('#loginErr'); if (el) el.textContent = err.message;
+  }
+});

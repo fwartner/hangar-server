@@ -54,6 +54,7 @@ model User {
   updatedAt  DateTime     @updatedAt @map("updated_at")
   tokens     Token[]
   teams      TeamMember[]
+  passkeys   Passkey[]
 
   @@map("users")
 }
@@ -423,4 +424,21 @@ model ShootDay {
 
   @@index([date])
   @@map("shoot_days")
+}
+
+/// A passkey (WebAuthn credential) a person signs in with instead of a password.
+model Passkey {
+  /// Credential id, base64url.
+  id         String    @id
+  userId     String    @map("user_id")
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  publicKey  Bytes     @map("public_key")
+  counter    Int       @default(0)
+  transports Json      @default("[]")
+  name       String
+  createdAt  DateTime  @default(now()) @map("created_at")
+  lastUsedAt DateTime? @map("last_used_at")
+
+  @@index([userId])
+  @@map("passkeys")
 }
