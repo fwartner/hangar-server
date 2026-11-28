@@ -261,6 +261,11 @@ test('teams, clients, projects and who sees what', async () => {
   assert.equal(after.shoots.find((s: any) => s.id === nov.id).projectId, null);
   assert.equal((await api('/api/teams/' + team.id, { method: 'DELETE' })).status, 204);
   assert.equal((await fetch(`${base}/admin`)).headers.get('content-type'), 'text/html; charset=utf-8');
+  const page = await fetch(`${base}/admin`), app = await fetch(`${base}/admin/app.js`);
+  assert.match(page.headers.get('content-security-policy')!, /script-src 'self'/);
+  assert.match(await page.text(), /<script src="\/admin\/app.js"><\/script>/);
+  assert.equal(app.headers.get('content-type'), 'text/javascript; charset=utf-8');
+  assert.match(await app.text(), /pages\.search = /);
 });
 
 test('delete footage to the Trash, restore it, purge it, and who may delete', async () => {
