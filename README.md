@@ -19,8 +19,15 @@ Requirements: Docker. Everything runs in one container (Node 24, SQLite, ffmpeg,
 
 ```bash
 cp .env.example .env    # set your library / ingest / cache folders and public address
-docker compose up -d
+docker compose pull && docker compose up -d
 ```
+
+The image is built and tested by GitHub Actions on every push to `main` and published to
+`ghcr.io/fwartner/hangar-server` (`latest`, commit tags, and `x.y.z` for releases; amd64 and arm64).
+Pin a version with `HANGAR_VERSION=0.2.0` in `.env`.
+
+**Automatic updates:** run `docker compose pull && docker compose up -d` from cron or a systemd timer — the
+container is only recreated when a new image was published. (Example: `*/15 * * * * cd /path/to/hangar && docker compose pull -q && docker compose up -d`.)
 
 On first start Hangar creates an admin account. Set `HANGAR_ADMIN_EMAIL` and `HANGAR_ADMIN_PASSWORD` in `.env`, or
 leave the password empty: a random one is printed to the log (`docker compose logs hangar`) and saved to
