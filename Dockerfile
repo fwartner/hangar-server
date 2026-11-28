@@ -1,4 +1,4 @@
-FROM node:24-alpine AS build
+FROM node:26-alpine AS build
 RUN apk add --no-cache openssl
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -8,7 +8,7 @@ COPY prisma.config.ts tsconfig.json tsconfig.build.json ./
 COPY src ./src
 RUN npm run build && npm prune --omit=dev
 
-FROM node:24-alpine
+FROM node:26-alpine
 # ffmpeg/ffprobe for metadata, posters and proxies; exiftool for photo + camera metadata; openssl for Prisma's schema engine.
 RUN apk add --no-cache ffmpeg exiftool tini openssl \
  && mkdir -p /opt/geo && wget -qO /tmp/c.zip https://download.geonames.org/export/dump/cities15000.zip \

@@ -91,7 +91,7 @@ export const REGISTRY = {
       'trash.deleted': 'Footage moves to the Trash (admins)',
       'import.failed': 'An import fails (admins)' } }),
 
-  'integrations.mcpEnabled': bool('integrations', 'MCP server', 'Let AI assistants reach this server over the Model Context Protocol.', false, { env: 'HANGAR_MCP' }),
+  'integrations.mcpEnabled': bool('integrations', 'MCP server', 'Let AI assistants find shoots, rate clips, file shoots and create share links at /mcp, signed in with a Hangar token.', false, { env: 'HANGAR_MCP' }),
 
   'setup.completed': bool('setup', 'Setup completed', 'Set when the first-run setup wizard is finished.', false, { hidden: true }),
   'setup.step': oneOf('setup', 'Setup step', 'Where the setup wizard continues.', ['workspace', 'storage', 'email', 'team', 'done'], 'workspace', { hidden: true }),

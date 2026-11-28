@@ -1,3 +1,4 @@
+import { McpModule } from './mcp/mcp.module';
 import { Module, ValidationPipe } from '@nestjs/common';
 import { APP_FILTER, APP_PIPE } from '@nestjs/core';
 import { EventEmitterModule } from '@nestjs/event-emitter';
@@ -23,7 +24,7 @@ import { UploadsModule } from './uploads/uploads.module';
 import { UsersModule } from './users/users.module';
 
 @Module({
-  imports: [
+  imports: [McpModule, 
     EventEmitterModule.forRoot({ maxListeners: 1000 }), DbModule, SettingsModule, EmailModule, PermissionsModule, AuthModule, UsersModule, TeamsModule, ClientsModule,
     ProjectsModule, LibraryModule, SyncModule, UploadsModule, SharesModule, ResolveModule, TrashModule, ImportModule, AdminModule, StatusModule, SettingsApiModule,
   ],
