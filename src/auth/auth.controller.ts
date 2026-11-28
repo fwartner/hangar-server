@@ -6,6 +6,8 @@ import { fail, trimmed } from '../common/util';
 import { CurrentUser, Public } from './auth.guard';
 import { AuthService, userJson } from './auth.service';
 import { checkPassword, hashPassword } from './passwords';
+import { hashBackup, newBackupCodes, newSecret, otpauth, verify } from './totp';
+import { HttpException } from '@nestjs/common';
 import { LoginDto, UpdateMeDto } from './dto';
 import { DIGEST_GROUPS, mergePrefs, PERSONAL_KINDS, prefsOf } from '../email/prefs';
 
@@ -17,6 +19,13 @@ export class AuthController {
   async login(@Body() b: LoginDto) {
     const u = await this.db.user.findFirst({ where: { email: String(b.email ?? ''), active: true } });
     if (!u || !checkPassword(String(b.password ?? ''), u.pass)) throw fail(401, 'Wrong email or password');
+    if (u.totp) {
+      const c = String((b as { code?: unknown }).code ?? '').trim();
+      if (!c) throw new HttpException({ message: 'Enter the 6-digit code from your authenticator app', errors: { code: 'required' } }, 401);
+      const backups = u.backupCodes as string[], h = hashBackup(c);
+      if (backups.includes(h)) await this.db.user.update({ where: { id: u.id }, data: { backupCodes: backups.filter((x) => x !== h) } });
+      else if (!verify(this.settings.unseal(u.totp), c)) throw new HttpException({ message: 'That code didn\'t work. Try the newest one from your app', errors: { code: 'wrong' } }, 401);
+    }
     return { token: await this.auth.issueToken(u.id, b.device), user: userJson(u) };
   }
 
@@ -44,6 +53,38 @@ export class AuthController {
       return u;
     });
     return userJson(updated);
+  }
+
+  /** Two-factor: state, then setup (a pending secret), enable with a first code (returns backup codes once), disable with the password. */
+  @Get('me/2fa')
+  async twoFactor(@CurrentUser() user: User) {
+    const u = await this.db.user.findUnique({ where: { id: user.id }, select: { totp: true, backupCodes: true } });
+    return { enabled: !!u?.totp, backupCodesLeft: (u?.backupCodes as string[] | undefined)?.length ?? 0 };
+  }
+
+  @Post('me/2fa/setup') @HttpCode(200)
+  async twoFactorSetup(@CurrentUser() user: User) {
+    const secret = newSecret();
+    await this.db.user.update({ where: { id: user.id }, data: { totpPending: this.settings.seal(secret) } });
+    return { secret, url: otpauth(secret, user.email, this.settings.get('workspace.name') || 'Hangar') };
+  }
+
+  @Post('me/2fa/enable') @HttpCode(200)
+  async twoFactorEnable(@CurrentUser() user: User, @Body() b: Record<string, unknown>) {
+    const u = await this.db.user.findUnique({ where: { id: user.id } });
+    if (!u?.totpPending) throw fail(400, 'Start the setup first');
+    if (!verify(this.settings.unseal(u.totpPending), String(b?.code ?? ''))) throw fail(400, 'That code didn\'t work. Check the time on your phone and try the newest code');
+    const codes = newBackupCodes();
+    await this.db.user.update({ where: { id: user.id }, data: { totp: u.totpPending, totpPending: null, backupCodes: codes.map(hashBackup) } });
+    return { enabled: true, backupCodes: codes };
+  }
+
+  @Post('me/2fa/disable') @HttpCode(200)
+  async twoFactorDisable(@CurrentUser() user: User, @Body() b: Record<string, unknown>) {
+    const u = await this.db.user.findUnique({ where: { id: user.id } });
+    if (!u || !checkPassword(String(b?.currentPassword ?? ''), u.pass)) throw fail(403, 'Current password is wrong');
+    await this.db.user.update({ where: { id: user.id }, data: { totp: null, totpPending: null, backupCodes: [] } });
+    return { enabled: false };
   }
 
   /** Your own notification settings; kinds the admin turned off for everyone are marked as such. */

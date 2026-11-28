@@ -45,6 +45,11 @@ model User {
   activitySeenAt DateTime? @map("activity_seen_at")
   /// Personal notification settings: emails on or off per kind, daily digest, quiet hours (see src/email/prefs.ts).
   prefs      Json         @default("{}")
+  /// Two-factor sign-in: the authenticator secret, sealed with the server key; pending until the first code confirms it.
+  totp        String?
+  totpPending String?      @map("totp_pending")
+  /// sha256 of unused backup codes.
+  backupCodes Json         @default("[]") @map("backup_codes")
   createdAt  DateTime     @default(now()) @map("created_at")
   updatedAt  DateTime     @updatedAt @map("updated_at")
   tokens     Token[]

@@ -247,6 +247,25 @@ test('teams, clients, projects and who sees what', async () => {
 
   // admins: cannot delete themselves or the last admin; deactivating signs a user out
   token = admin;
+  // Two-factor: setup, enable with a first code, sign-in asks for it, backup codes work once, disable needs the password.
+  token = mia.token;
+  const { code: totpCode } = await import('../dist/auth/totp.js');
+  const setup = await (await api('/api/me/2fa/setup', { method: 'POST' })).json();
+  assert.match(setup.url, /^otpauth:\/\/totp\//);
+  assert.equal((await api('/api/me/2fa/enable', { method: 'POST', json: { code: '000000' } })).status, 400);
+  const on = await (await api('/api/me/2fa/enable', { method: 'POST', json: { code: totpCode(setup.secret) } })).json();
+  assert.equal(on.backupCodes.length, 8);
+  const login2 = (json: unknown) => fetch(base + '/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(json) });
+  let lr = await login2({ email: 'mia@studio.example', password: newPw });
+  assert.equal(lr.status, 401);
+  assert.equal((await lr.json()).errors.code, 'required');
+  assert.equal((await login2({ email: 'mia@studio.example', password: newPw, code: '123456' })).status, 401);
+  assert.equal((await login2({ email: 'mia@studio.example', password: newPw, code: totpCode(setup.secret) })).status, 200);
+  assert.equal((await login2({ email: 'mia@studio.example', password: newPw, code: on.backupCodes[0] })).status, 200);
+  assert.equal((await login2({ email: 'mia@studio.example', password: newPw, code: on.backupCodes[0] })).status, 401, 'backup codes work once');
+  assert.equal((await api('/api/me/2fa/disable', { method: 'POST', json: { currentPassword: 'nope' } })).status, 403);
+  assert.equal((await (await api('/api/me/2fa/disable', { method: 'POST', json: { currentPassword: newPw } })).json()).enabled, false);
+  token = admin;
   const prefs = await (await api('/api/me/notifications')).json();
   assert.ok(prefs.kinds.some((k: any) => k.id === 'comment.mention' && k.allowed));
   assert.equal((await api('/api/me/notifications', { method: 'PATCH', json: { digest: ['bogus'] } })).status, 400);

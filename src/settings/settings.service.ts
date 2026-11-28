@@ -18,6 +18,9 @@ export class SettingsService implements OnModuleInit {
   private readonly env = new Map<Key, unknown>();
   private rows = new Map<Key, Stored>();
   private readonly key: Buffer;
+  /** Seal and open other secrets (e.g. two-factor keys) with the same server key as secret settings. */
+  seal(plain: string) { return encrypt(this.key, plain); }
+  unseal(sealed: string) { return decrypt(this.key, sealed); }
 
   constructor(private readonly db: DbService, private readonly events: EventEmitter2) {
     for (const k of KEYS) { const v = fromEnv(k); if (v !== undefined) this.env.set(k, v); }
