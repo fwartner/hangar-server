@@ -1,7 +1,9 @@
 services:
   hangar:
+    # Prebuilt image from GitHub Actions (amd64 + arm64). `docker compose build` still builds from source.
+    image: ghcr.io/fwartner/hangar-server:${HANGAR_VERSION:-latest}
     build: .
-    image: hangar-server
+    pull_policy: missing
     restart: unless-stopped
     ports:
       - "8080:8080"
