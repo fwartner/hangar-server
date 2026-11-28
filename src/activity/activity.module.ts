@@ -108,7 +108,8 @@ export class ActivityController {
       const shoot = (i.shootId && S.get(i.shootId)) || 'a shoot', clip = (i.assetId && A.get(i.assetId)) || 'a clip';
       const project = (i.projectId && P.get(i.projectId)) || 'a project';
       const text = {
-        'upload.imported': `${who} uploaded ${plural(Number(d.count ?? 1), 'a clip', 'clips')} to ${shoot}`,
+        'upload.imported': i.actorId ? `${who} uploaded ${plural(Number(d.count ?? 1), 'a clip', 'clips')} to ${shoot}`
+          : `${plural(Number(d.count ?? 1), 'A clip', 'clips')} arrived in ${shoot} from the ingest folder`,
         'shoot.moved': i.projectId ? `${who} moved ${shoot} to ${project}` : `${who} moved ${shoot} back to the Inbox`,
         'share.created': `${who} shared ${shoot}`,
         'trash.deleted': `${who} moved ${d.label || shoot} to the Trash`,

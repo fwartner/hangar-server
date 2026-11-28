@@ -10,6 +10,7 @@ export const VERSION = '0.4.0';
 @Public() @Controller()
 export class AdminController {
   private readonly page = readFileSync(join(__dirname, 'admin.html'));
+  private readonly script = readFileSync(join(__dirname, 'app.js'));
   constructor(private readonly settings: SettingsService) {}
 
   @Get('api/health')
@@ -24,8 +25,14 @@ export class AdminController {
   @Get('admin')
   admin(@Res() res: Response) {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer',
-      'content-security-policy': "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: https:" });
+      'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: https:; media-src 'self'" });
     res.end(this.page);
+  }
+
+  @Get('admin/app.js')
+  app(@Res() res: Response) {
+    res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' });
+    res.end(this.script);
   }
 }
 
