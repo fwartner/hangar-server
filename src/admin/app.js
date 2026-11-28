@@ -2,7 +2,7 @@
  * activity. Loaded after the inline script in admin.html and shares its globals (api, data, pages, render, go…). */
 'use strict';
 document.head.insertAdjacentHTML('beforeend', `<style>
-.find{margin-left:8px}.find input{height:34px;width:220px;border-radius:8px;background:var(--fill);border-color:transparent}
+nav button{padding:0 9px!important}.find{margin-left:8px}.find input{height:34px;width:180px;border-radius:8px;background:var(--fill);border-color:transparent}
 .find input:focus{background:var(--surface)}
 .badge{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;margin-left:6px;border-radius:9px;background:var(--amber);color:var(--text);font-size:11px;font-weight:600}
 .seg{display:inline-flex;padding:2px;border-radius:8px;background:var(--fill)}.seg button{height:30px;border:0;background:none;padding:0 12px;border-radius:6px;font:inherit;font-size:13px;color:var(--body);cursor:pointer}
@@ -470,6 +470,106 @@ document.addEventListener('click', async (e) => {
       await api('/api/tasks', { method: 'POST', json: { assetId: current.clip.id, title: c.body.slice(0, 200), timecode: c.timecode } });
       b.textContent = 'Task made'; b.disabled = true;
     }
+  } catch (err) { alert(err.message); }
+});
+
+/* ---------- Schedule: shoot days on a month calendar, call sheets ---------- */
+document.head.insertAdjacentHTML('beforeend', `<style>
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--line);gap:1px}
+.cal .h{background:var(--fill);padding:8px 10px;font-size:12px;color:var(--dim)}.cal .d{background:var(--surface);min-height:112px;padding:8px;display:flex;flex-direction:column;gap:4px}
+.cal .d.out{background:#FAFAF9;color:var(--dim)}.cal .d.today .num{background:var(--amber);color:var(--text);border-radius:11px;width:22px;height:22px;display:grid;place-items:center}
+.cal .num{font-size:12px;font-variant-numeric:tabular-nums}.cal a{display:block;padding:4px 6px;border-radius:6px;background:var(--fill);font-size:12px;text-decoration:none;color:var(--text);border-left:3px solid var(--input)}
+.cal a.warn{border-left-color:var(--danger)}
+.sheet{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:28px;display:flex;flex-direction:column;gap:24px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px}.facts div{display:flex;flex-direction:column;gap:2px}.facts span{font-size:12px;color:var(--dim)}.facts b{font-size:17px;font-weight:600}
+.sheet h2{font-size:15px;margin:0 0 8px}
+@media print{header,.back,.noprint,.find{display:none!important}main{padding:0;max-width:none}.sheet{border:0;padding:0}body{background:#fff}}
+@media (max-width:720px){.cal{grid-template-columns:1fr}.cal .h,.cal .d.out:not(:has(a)){display:none}.cal .d{min-height:0}}</style>`);
+const dayLong = (d) => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const ymd = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+const editableProject = (id) => { const p = data.projects.find((x) => x.id === id); return !!p && (isAdmin() || ['manager', 'editor'].includes(myRole(p.teamId))); };
+
+pages.schedule = async () => (sub ? callSheet(sub) : calendar());
+
+async function calendar() {
+  const m = /^\d{4}-\d{2}$/.test(query.get('month') || '') ? query.get('month') : ymd(new Date()).slice(0, 7);
+  const first = new Date(m + '-01T12:00:00'), start = new Date(first); start.setDate(1 - ((first.getDay() + 6) % 7));
+  const cells = Array.from({ length: 42 }, (_, i) => { const d = new Date(start); d.setDate(start.getDate() + i); return d; });
+  const days = await api(`/api/schedule?from=${ymd(cells[0])}&to=${ymd(cells[41])}`);
+  const shift = (n) => { const d = new Date(first); d.setMonth(d.getMonth() + n); return ymd(d).slice(0, 7); };
+  const today = ymd(new Date());
+  return `<div class="bar"><h1>${first.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</h1>
+      <button class="btn" data-page="schedule?month=${shift(-1)}" aria-label="Previous month">‹</button><button class="btn" data-page="schedule?month=${today.slice(0, 7)}">Today</button><button class="btn" data-page="schedule?month=${shift(1)}" aria-label="Next month">›</button>
+      ${editableProjects().length ? '<button class="btn primary" data-newday="">Plan shoot day</button>' : ''}</div>
+    <div class="cal">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => `<div class="h">${d}</div>`).join('')}
+    ${cells.map((c) => { const k = ymd(c), here = days.filter((d) => d.date === k);
+      return `<div class="d ${k.slice(0, 7) !== m ? 'out' : ''} ${k === today ? 'today' : ''}"><span class="num">${c.getDate()}</span>${here.map((d) => `<a href="#/schedule/${esc(d.id)}" class="${d.conflicts.length ? 'warn' : ''}" title="${esc(d.conflicts.join('\n'))}"><b style="font-weight:600">${esc(d.title)}</b><br><span class="dim n">${d.callTime ? 'Call ' + esc(d.callTime) + ', ' : ''}${name('projects', d.projectId)}</span></a>`).join('')}</div>`; }).join('')}</div>
+    <p class="dim" style="font-size:13px">A red edge means someone or some gear is booked on two shoot days at once.</p>`;
+}
+
+async function callSheet(id) {
+  let d;
+  try { d = await api('/api/schedule/' + id); } catch (e) { return `<a class="back" href="#/schedule">‹ Schedule</a><p class="dim">${esc(e.message)}</p>`; }
+  const edit = editableProject(d.projectId);
+  afterRender = () => {
+    for (const el of document.querySelectorAll('[data-shotdone],[data-packed]')) el.onchange = async () => {
+      const list = el.dataset.shotdone !== undefined ? 'shots' : 'gear', i = Number(el.dataset.shotdone ?? el.dataset.packed);
+      d[list][i][list === 'shots' ? 'done' : 'packed'] = el.checked;
+      try { await api('/api/schedule/' + d.id, { method: 'PATCH', json: { [list]: d[list] } }); } catch (err) { alert(err.message); }
+    };
+  };
+  return `<a class="back" href="#/schedule?month=${esc(d.date.slice(0, 7))}">‹ Schedule</a>
+    <div class="bar noprint"><span style="flex:1"></span><button class="btn" onclick="print()">Print</button>
+      ${edit ? `<button class="btn" data-editday="${esc(d.id)}">Edit</button><button class="btn primary" data-sendday="${esc(d.id)}">${d.sentAt ? 'Email crew again' : 'Email to crew'}</button><button class="btn ghost danger" data-delday="${esc(d.id)}">Delete</button>` : ''}</div>
+    <article class="sheet"><div><p class="dim" style="margin:0">${name('projects', d.projectId)}${d.sentAt ? `, sent ${when(d.sentAt)}` : ''}</p><h1>${esc(d.title)}</h1><p style="margin:4px 0 0;font-size:17px">${dayLong(d.date)}</p></div>
+      ${d.conflicts.length ? `<p class="note" style="margin:0">${d.conflicts.map(esc).join('<br>')}</p>` : ''}
+      <div class="facts"><div><span>Crew call</span><b class="n">${esc(d.callTime || 'Not set')}</b></div><div><span>Wrap</span><b class="n">${esc(d.wrapTime || 'Open')}</b></div>
+        <div><span>Location</span><b>${esc(d.location || 'Not set')}</b>${d.address ? `<span>${esc(d.address)}</span>` : ''}</div></div>
+      ${d.notes ? `<div><h2>Notes</h2><p style="margin:0;white-space:pre-line">${esc(d.notes)}</p></div>` : ''}
+      <div><h2>Shot list</h2>${d.shots.length ? `<div class="wrap"><table><tr><th></th><th>#</th><th>Shot</th><th>Camera</th><th>Lens and settings</th><th>Time</th></tr>
+        ${d.shots.map((s, i) => `<tr><td><input type="checkbox" aria-label="Shot ${i + 1} done" data-shotdone="${i}" ${s.done ? 'checked' : ''} ${edit ? '' : 'disabled'} style="width:16px;height:16px"></td><td class="n dim">${i + 1}</td>
+          <td><span style="font-weight:600">${esc(s.shot)}</span>${s.notes ? `<div class="sub">${esc(s.notes)}</div>` : ''}</td><td>${esc(s.camera || '')}</td><td>${esc(s.lens || '')}</td><td class="n">${esc(s.time || '')}</td></tr>`).join('')}</table></div>` : '<p class="dim" style="margin:0">No shots planned yet.</p>'}</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:24px">
+        <div><h2>Crew</h2>${d.crew.length ? `<table>${d.crew.map((c) => `<tr><td style="font-weight:600">${esc(c.name)}</td><td>${esc(c.role)}</td><td class="n r">${esc(c.call || d.callTime || '')}</td></tr>`).join('')}</table>` : '<p class="dim" style="margin:0">Nobody yet.</p>'}</div>
+        <div><h2>Gear</h2>${d.gear.length ? d.gear.map((g, i) => `<label class="check"><input type="checkbox" data-packed="${i}" ${g.packed ? 'checked' : ''} ${edit ? '' : 'disabled'}> ${esc(g.item)}${g.who ? ` <span class="dim">${esc(g.who)}</span>` : ''}</label>`).join('') : '<p class="dim" style="margin:0">No gear listed.</p>'}</div></div>
+    </article>`;
+}
+
+/** Plan or edit a shoot day. Lists are one per line: "Name | role | 07:30", "Item | who", "Shot | camera | lens | 10:30". */
+async function dayForm(d) {
+  const lines = (list, keys) => (list || []).map((x) => keys.map((k) => x[k] ?? '').join(' | ').replace(/( \| )+$/, '')).join('\n');
+  const v = await form(d.id ? 'Edit shoot day' : 'Plan shoot day', [
+    ...(d.id ? [] : [{ key: 'projectId', label: 'Project', type: 'select', options: options(editableProjects(), d.projectId), full: true }]),
+    { key: 'title', label: 'Title', value: d.title || '', full: true, required: true },
+    { key: 'date', label: 'Date', type: 'date', value: d.date || '', required: true },
+    { key: 'location', label: 'Location', value: d.location || '' },
+    { key: 'callTime', label: 'Crew call', type: 'time', value: d.callTime || '' },
+    { key: 'wrapTime', label: 'Wrap', type: 'time', value: d.wrapTime || '' },
+    { key: 'address', label: 'Address', value: d.address || '', full: true },
+    { key: 'crew', label: 'Crew, one per line: Name | role | 07:30', type: 'textarea', value: lines(d.crew, ['name', 'role', 'call']), full: true },
+    { key: 'shots', label: 'Shot list, one per line: Shot | camera | lens | 10:30', type: 'textarea', value: lines(d.shots, ['shot', 'camera', 'lens', 'time']), full: true },
+    { key: 'gear', label: 'Gear, one per line: Item | who brings it', type: 'textarea', value: lines(d.gear, ['item', 'who']), full: true },
+    { key: 'notes', label: 'Notes (parking, permits, weather)', type: 'textarea', value: d.notes || '', full: true }], d.id ? 'Save' : 'Plan');
+  if (!v) return null;
+  const split = (txt) => String(txt || '').split('\n').map((l) => l.split('|').map((x) => x.trim())).filter((p) => p[0]);
+  const users = [...new Map(data.teams.flatMap((t) => t.members).map((m) => [m.name?.toLowerCase(), m.userId])).entries()];
+  const userId = (n) => users.find(([k]) => k === n.toLowerCase())?.[1] ?? null;
+  const keep = (list, i, k) => (list || [])[i]?.[k];
+  return { ...v,
+    crew: split(v.crew).map(([name, role, call]) => ({ name, role: role || '', call: call || null, userId: userId(name) })),
+    shots: split(v.shots).map(([shot, camera, lens, time], i) => ({ shot, camera: camera || null, lens: lens || null, time: time || null, done: !!keep(d.shots, i, 'done') })),
+    gear: split(v.gear).map(([item, who], i) => ({ item, who: who || null, packed: !!keep(d.gear, i, 'packed') })),
+    callTime: v.callTime || null, wrapTime: v.wrapTime || null };
+}
+
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  const d = b.dataset;
+  try {
+    if (d.newday !== undefined) { const v = await dayForm({ projectId: editableProjects()[0]?.id }); if (!v) return; const out = await api('/api/schedule', { method: 'POST', json: v }); return go('schedule/' + out.id); }
+    if (d.editday) { const cur = await api('/api/schedule/' + d.editday); const v = await dayForm(cur); if (!v) return; await api('/api/schedule/' + cur.id, { method: 'PATCH', json: v }); return render(); }
+    if (d.sendday) { if (!confirm('Email this call sheet to the crew members with a Hangar account?')) return; const r = await api(`/api/schedule/${d.sendday}/send`, { method: 'POST' }); alert(`Sent to ${r.sentTo} ${r.sentTo === 1 ? 'person' : 'people'}.`); return render(); }
+    if (d.delday) { if (!confirm('Delete this shoot day and its call sheet?')) return; await api('/api/schedule/' + d.delday, { method: 'DELETE' }); return go('schedule'); }
   } catch (err) { alert(err.message); }
 });
 

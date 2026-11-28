@@ -259,3 +259,16 @@ editors and up change it.
 | `DELETE /api/tasks/:id` | |
 
 Assigning someone emails them (notification kind `task.assigned`); created, assigned and finished tasks show up in the activity feed.
+
+## Schedule (shoot days and call sheets)
+
+| | |
+| --- | --- |
+| `GET /api/schedule?from=YYYY-MM-DD&to=&projectId=` | `[{ id, projectId, date, title, callTime, wrapTime, location, address, notes, crew, gear, shots, sentAt, conflicts }]` |
+| `GET /api/schedule/:id` | One shoot day |
+| `POST /api/schedule` `{ projectId, date, title, callTime?, wrapTime?, location?, address?, notes?, crew?, gear?, shots? }` | Editors and up. Times as `HH:MM`. `crew: [{ userId?, name, role, call? }]`, `gear: [{ item, who?, packed }]`, `shots: [{ shot, camera?, lens?, time?, notes?, done }]` |
+| `PATCH /api/schedule/:id` | Any field; lists are replaced as a whole |
+| `POST /api/schedule/:id/send` | Emails the call sheet to crew members with an account; `{ …, sentTo }` |
+| `DELETE /api/schedule/:id` | |
+
+`conflicts` lists people and gear booked on another shoot day on the same date (across all projects).

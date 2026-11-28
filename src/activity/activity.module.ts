@@ -72,6 +72,12 @@ export class ActivityRecorder {
   @OnEvent(Events.projectCreated)
   created(e: { projectId: string; userId: string }) { this.save({ kind: 'project.created', actorId: e.userId, projectId: e.projectId }); }
 
+  @OnEvent(Events.shootDayChanged)
+  async shootDay(e: { shootDayId: string; projectId: string; userId: string; change: string }) {
+    const d = await this.db.shootDay.findUnique({ where: { id: e.shootDayId } }).catch(() => null);
+    this.save({ kind: 'shootday.' + e.change, actorId: e.userId, projectId: e.projectId, data: { shootDayId: e.shootDayId, title: d?.title ?? '', date: d?.date ?? '' } });
+  }
+
   @OnEvent(Events.taskChanged)
   async taskChanged(e: { taskId: string; projectId: string; userId: string; change: string; assigneeId?: string | null }) {
     const t = await this.db.task.findUnique({ where: { id: e.taskId } }).catch(() => null);
@@ -144,6 +150,8 @@ export class ActivityController {
         'comment.created': `${who} commented on ${clip}: “${d.excerpt ?? ''}”`,
         'comment.resolved': `${who} resolved a comment on ${clip}`,
         'project.created': `${who} created ${project}`,
+        'shootday.planned': `${who} planned ${d.title} on ${d.date ? new Date(d.date + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : 'a day'}`,
+        'shootday.sent': `${who} sent the call sheet for ${d.title}`,
         'task.created': d.assignee ? `${who} added “${d.title}” for ${d.assignee}` : `${who} added the task “${d.title}”`,
         'task.assigned': `${who} gave “${d.title}” to ${d.assignee ?? 'someone'}`,
         'task.done': `${who} finished “${d.title}”`,
@@ -152,7 +160,7 @@ export class ActivityController {
         'delivery.decision': d.decision === 'approved' ? `${d.name} approved ${d.title}` : `${d.name} asked for changes on ${d.title}`,
         'project.status': `${who} set ${project} to ${String(d.to ?? '').replace(/^\w/, (c) => c.toUpperCase())}`,
       }[i.kind] ?? `${who} did something`;
-      const link = i.kind === 'user.invited' ? '#/people' : i.kind === 'trash.deleted' ? '#/trash' : i.kind.startsWith('delivery.') ? `#/deliveries/${d.deliveryId}` : i.kind.startsWith('task.') ? `#/board?project=${i.projectId}`
+      const link = i.kind === 'user.invited' ? '#/people' : i.kind === 'trash.deleted' ? '#/trash' : i.kind.startsWith('delivery.') ? `#/deliveries/${d.deliveryId}` : i.kind.startsWith('task.') ? `#/board?project=${i.projectId}` : i.kind.startsWith('shootday.') ? `#/schedule/${d.shootDayId}`
         : i.shootId ? `#/shoots/${i.shootId}${i.assetId ? `?clip=${i.assetId}${d.timecode != null ? `&t=${d.timecode}` : ''}` : ''}`
         : i.projectId ? `#/projects/${i.projectId}` : '#/';
       return { id: i.id, kind: i.kind, actor: i.actorId ? { id: i.actorId, name: who } : null, text, link, createdAt: i.createdAt.toISOString(),
