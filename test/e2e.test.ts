@@ -85,6 +85,7 @@ const login = async (email: string, password: string) => {
   return (await r.json()) as { token: string; user: any };
 };
 let admin = '';
+const freelancerPw = randomUUID();
 
 test('admin from env, import from upload and watch folder, sync, stream, share, export to Resolve', async () => {
   assert.equal((await (await fetch(`${base}/api/health`)).json()).needsSetup, true); // fresh install: setup wizard pending
@@ -642,7 +643,6 @@ test('custom roles: permission sets per team, the apps see the base role, deleti
   const synced = await (await api('/api/sync?since=0')).json(), shoot = synced.shoots[0];
   assert.equal((await api('/api/shoots/' + shoot.id, { method: 'PATCH', json: { projectId: project.id } })).status, 200);
   const asset = synced.assets.find((a: any) => a.shootId === shoot.id);
-  const freelancerPw = randomUUID();
   const made = await (await api('/api/users', { method: 'POST', json: { name: 'Lena', email: 'freelancer@example.com', password: freelancerPw } })).json();
   const lena = made.user ?? made;
   assert.equal((await api(`/api/teams/${team.id}/members/${lena.id}`, { method: 'PUT', json: { role: 'boss' } })).status, 400);
@@ -670,4 +670,47 @@ test('custom roles: permission sets per team, the apps see the base role, deleti
   token = (await login('freelancer@example.com', freelancerPw)).token;
   assert.equal((await api('/api/tasks', { method: 'POST', json: { projectId: project.id, title: 'Grade' } })).status, 200, 'back to editor');
   token = admin;
+});
+
+test('live review: one leads, others follow over SSE, a second leader is refused', async () => {
+  token = admin;
+  const all = await (await api('/api/sync?since=0')).json();
+  const shoot = all.shoots.find((x: any) => x.projectId === all.projects.find((p: any) => p.name === 'Night timelapse').id);
+  const lena = (await login('freelancer@example.com', freelancerPw)).token;
+  const clip = 'clip-1';
+  assert.deepEqual(await (await api('/api/presence/live', { method: 'POST', json: { shootId: shoot.id, clipId: clip, t: 3, playing: false } })).json(), { followers: 0 });
+
+  token = lena;
+  const state = await (await api('/api/presence/live?shootId=' + shoot.id)).json();
+  assert.equal(state.live.leaderName, 'Admin');
+  assert.equal(state.live.t, 3);
+  const refused = await api('/api/presence/live', { method: 'POST', json: { shootId: shoot.id, t: 1 } });
+  assert.equal(refused.status, 409);
+  assert.match((await refused.json()).error, /is leading a live session/);
+
+  const ctl = new AbortController();
+  const es = await fetch(`${base}/api/presence/live/stream?shootId=${shoot.id}&token=${lena}`, { signal: ctl.signal });
+  const reader = es.body!.getReader(), dec = new TextDecoder();
+  let buf = '';
+  const next = async () => {
+    for (;;) {
+      const i = buf.indexOf('\n\n');
+      if (i >= 0) { const ev = buf.slice(0, i); buf = buf.slice(i + 2); if (ev.startsWith('data: ')) return JSON.parse(ev.slice(6)); continue; }
+      const { value } = await reader.read(); buf += dec.decode(value);
+    }
+  };
+  assert.equal((await next()).t, 3, 'current state first');
+
+  token = admin;
+  assert.deepEqual(await (await api('/api/presence/live', { method: 'POST', json: { shootId: shoot.id, clipId: clip, t: 10.5, playing: true } })).json(), { followers: 1 });
+  const moved = await next();
+  assert.deepEqual([moved.t, moved.playing, moved.clipId], [10.5, true, clip]);
+  token = lena;
+  assert.equal((await api('/api/presence/live?shootId=' + shoot.id, { method: 'DELETE' })).status, 204);
+  token = admin;
+  assert.equal((await (await api('/api/presence/live?shootId=' + shoot.id)).json()).live.t, 10.5, 'only the leader ends it');
+  assert.equal((await api('/api/presence/live?shootId=' + shoot.id, { method: 'DELETE' })).status, 204);
+  assert.equal(await next(), null, 'followers hear the end');
+  ctl.abort();
+  assert.equal((await (await api('/api/presence/live?shootId=' + shoot.id)).json()).live, null);
 });

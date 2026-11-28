@@ -7,7 +7,7 @@ import type { User } from '../permissions/permissions.service';
 import { DbService } from '../prisma/db.service';
 
 /** Routes that change nothing worth recording. */
-const QUIET = new Set(['POST /api/activity/seen', 'POST /api/passkeys/login/options', 'POST /api/me/passkeys/options', 'POST /api/me/2fa/setup', 'POST /api/mcp', 'POST /api/presence']);
+const QUIET = new Set(['POST /api/activity/seen', 'POST /api/passkeys/login/options', 'POST /api/me/passkeys/options', 'POST /api/me/2fa/setup', 'POST /api/mcp', 'POST /api/presence', 'POST /api/presence/live', 'DELETE /api/presence/live']);
 
 /** Writes the audit log. Bodies are never stored (they may hold passwords or keys); the route and the id it touched are. */
 @Injectable()

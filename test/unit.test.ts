@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
 import { parseMeta, djiModel, parseSonyXml, iso6709, srtGps, frameRate } from '../dist/import/probe.js';
 import { findShoot, shootFolder, cameraFolder, safeName, km } from '../dist/import/organize.js';
 import { buildFcpxml, frameDuration } from '../dist/resolve/fcpxml.js';
@@ -177,4 +179,13 @@ test('FCPXML: in and out points trim the clip and move it in the real-time layou
   assert.match(seq, /offset="0s" start="50\/25s" duration="100\/25s"/, 'only seconds 2 to 6 are used');
   const stacked = buildFcpxml({ name: 'T', root: '/r', clips: [c], preset: 'stacked', minRating: 0 });
   assert.match(stacked, /lane="1" offset="50\/25s" start="50\/25s"/, 'stays at its real time of day');
+});
+
+test('web app: the page script, app.js and tool.js compile', () => {
+  const html = readFileSync('src/admin/admin.html', 'utf8');
+  const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  assert.ok(inline.length >= 1);
+  for (const [name, code] of [...inline.map((c, i) => [`admin.html script ${i + 1}`, c]), ['app.js', readFileSync('src/admin/app.js', 'utf8')], ['tool.js', readFileSync('src/admin/tool.js', 'utf8')]]) {
+    assert.doesNotThrow(() => new vm.Script(code, { filename: name }), name);
+  }
 });
