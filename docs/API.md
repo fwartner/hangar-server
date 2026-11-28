@@ -178,3 +178,21 @@ Files dropped into the server's `/ingest` folder are imported the same way.
 Presets: `stacked` = one video track per camera roll, all synced by capture time; `chronological` = every clip on one
 track in capture order; `selects` = rated clips only, best first; `percamera` = one timeline per camera.
 Markers come from asset markers and notes; clip names keep the original file name.
+
+## MCP (AI assistants)
+
+`POST /mcp` speaks the Model Context Protocol (Streamable HTTP, stateless, JSON responses). It is off until an admin turns on
+**Settings, Integrations, MCP server** (or sets `HANGAR_MCP=1`). Clients sign in with a normal Hangar token
+(`Authorization: Bearer <token>`, from `POST /api/login`), and every tool runs with that user's permissions.
+
+| Tool | What it does |
+| --- | --- |
+| `library_status` | Storage use, clip counts, import queue |
+| `list_projects` | Projects the user can see |
+| `find_shoots` | Shoots by text (name, place, tags, camera), project (`inbox` for none) and date range |
+| `get_shoot` | One shoot with every clip's camera, duration, resolution, fps, codec, rating, tags, markers |
+| `rate_clip` | Rating, reject flag, tags or notes of a clip |
+| `move_shoot` | File a shoot into a project or back into the Inbox |
+| `create_share_link` / `list_share_links` | Client share links |
+
+Example for Claude Code: `claude mcp add --transport http hangar https://hangar.example.com/mcp --header "Authorization: Bearer <token>"`.

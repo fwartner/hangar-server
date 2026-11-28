@@ -34,7 +34,7 @@ model Setting {
 }
 
 model User {
-  id         String       @id @default(uuid())
+  id         String       @id @default(uuid(7))
   name       String
   email      String       @unique @db.Citext
   pass       String
@@ -51,7 +51,7 @@ model User {
 
 /// Long-lived per-device sign-in; only the sha256 of the token is stored.
 model Token {
-  id        String   @id @default(uuid())
+  id        String   @id @default(uuid(7))
   hash      String   @unique
   userId    String   @map("user_id")
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -64,7 +64,7 @@ model Token {
 }
 
 model Team {
-  id        String       @id @default(uuid())
+  id        String       @id @default(uuid(7))
   name      String
   color     String?
   seq       Int
@@ -91,7 +91,7 @@ model TeamMember {
 }
 
 model Client {
-  id        String    @id @default(uuid())
+  id        String    @id @default(uuid(7))
   name      String
   contact   String    @default("")
   email     String    @default("")
@@ -108,7 +108,7 @@ model Client {
 }
 
 model Project {
-  id          String   @id @default(uuid())
+  id          String   @id @default(uuid(7))
   name        String
   clientId    String?  @map("client_id")
   client      Client?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
@@ -131,7 +131,7 @@ model Project {
 }
 
 model Shoot {
-  id          String   @id @default(uuid())
+  id          String   @id @default(uuid(7))
   name        String
   place       String?
   startAt     DateTime @map("start_at")
@@ -157,7 +157,7 @@ model Shoot {
 }
 
 model Asset {
-  id           String   @id @default(uuid())
+  id           String   @id @default(uuid(7))
   shootId      String   @map("shoot_id")
   shoot        Shoot    @relation(fields: [shootId], references: [id])
   kind         String
@@ -219,7 +219,7 @@ model Job {
 }
 
 model Upload {
-  id         String    @id @default(uuid())
+  id         String    @id @default(uuid(7))
   name       String
   size       BigInt
   userId     String    @map("user_id")
@@ -248,7 +248,7 @@ model Share {
 
 /// Deleted footage: `data` is a snapshot { shoot, assets, shares, files } to restore from.
 model Trash {
-  id          String   @id @default(uuid())
+  id          String   @id @default(uuid(7))
   kind        String
   label       String
   data        Json

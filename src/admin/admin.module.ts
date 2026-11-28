@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { Public } from '../auth/auth.guard';
 import { SettingsService } from '../settings/settings.service';
 
-export const VERSION = '0.3.0';
+export const VERSION = '0.4.0';
 
 @Public() @Controller()
 export class AdminController {

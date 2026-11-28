@@ -15,8 +15,8 @@ JSON API, stream proxies, share links and export DaVinci Resolve timelines (FCPX
 
 ## Run it
 
-Requirements: Docker. `docker compose` runs two containers: Hangar (Node 24, NestJS, ffmpeg, exiftool) and
-PostgreSQL 17.
+Requirements: Docker. `docker compose` runs two containers: Hangar (Node 26, NestJS 12, ffmpeg, exiftool) and
+PostgreSQL 18.
 
 ```bash
 cp .env.example .env    # set POSTGRES_PASSWORD, your library / ingest / cache folders and public address
@@ -80,6 +80,21 @@ location), Sony (`M01.XML`: model and S-Log/HLG), GoPro, and anything exiftool c
 4. For share links outside your tailnet: `tailscale funnel --bg 8080` (makes the server public;
    everything except `/s/<token>` share pages still needs a sign-in).
 
+### Upgrading from PostgreSQL 17 (0.3) to 18 (0.4)
+
+0.4 runs Postgres 18, which stores its data in a new folder (`data/postgres18`). Copy the database over once:
+
+```bash
+docker compose exec -T postgres pg_dump -U hangar -d hangar --no-owner > hangar-17.sql   # with the old compose file
+docker compose down
+# take the new docker-compose.yml, then:
+docker compose up -d postgres
+docker compose exec -T postgres psql -U hangar -d hangar < hangar-17.sql
+docker compose up -d
+```
+
+`data/postgres` (the 17 cluster) is left untouched; delete it once everything works.
+
 ### Upgrading from 0.2 (SQLite)
 
 0.3 stores everything in Postgres instead of `data/db/hangar.db`. The migration copies all of it (users, device
@@ -111,7 +126,7 @@ NestJS 11 + Prisma 7 (`prisma/schema.prisma`, migrations in `prisma/migrations`)
 
 ```bash
 npm ci
-npm test     # build, then unit + end-to-end tests against a throwaway postgres:17-alpine container
+npm test     # build, then unit + end-to-end tests against a throwaway postgres:18-alpine container
              # (needs Docker and ffmpeg; set DATABASE_URL to use an existing Postgres server instead)
 export DATABASE_URL=postgresql://postgres:dev@127.0.0.1:5432/hangar
 npx prisma migrate deploy && npm run build
