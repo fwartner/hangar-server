@@ -6,11 +6,13 @@ import { mkdtempSync, writeFileSync, readFileSync, existsSync, copyFileSync } fr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { freshDatabase } from './pg.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'hangar-e2e-'));
 const port = 18000 + Math.floor(Math.random() * 1000);
 const base = `http://127.0.0.1:${port}`;
 let server: ChildProcess;
+let db: Awaited<ReturnType<typeof freshDatabase>>;
 let token = '';
 
 const ff = (...args: string[]) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...args]);
@@ -37,17 +39,22 @@ before(async () => {
   ff('-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=30:d=1', '-c:v', 'libx264', '-fflags', '+bitexact', '-map_metadata', '-1', join(dir, 'Recording.mp4'));
   writeFileSync(join(dir, 'cities.txt'), '1\tHamburg\tHamburg\t\t53.55073\t9.99302\n2\tMunich\tMunich\t\t48.13743\t11.57549\n');
 
-  server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'src/main.ts'], {
-    env: { ...process.env, PORT: String(port), HANGAR_DATA: join(dir, 'data'), HANGAR_LIBRARY: join(dir, 'library'),
+  db = await freshDatabase('hangar_e2e');
+  server = spawn(process.execPath, ['dist/main.js'], {
+    env: { ...process.env, DATABASE_URL: db.url, PORT: String(port), HANGAR_DATA: join(dir, 'data'), HANGAR_LIBRARY: join(dir, 'library'),
       HANGAR_CACHE: join(dir, 'cache'), HANGAR_INGEST: join(dir, 'ingest'), HANGAR_CITIES: join(dir, 'cities.txt'),
       HANGAR_INGEST_SETTLE: '0', HANGAR_PUBLIC_URL: 'https://hangar.test',
       HANGAR_ADMIN_EMAIL: 'admin@example.com', HANGAR_ADMIN_PASSWORD: ownerPw },
     stdio: ['ignore', 'inherit', 'inherit'],
   });
-  for (let i = 0; i < 50; i++) { if (await fetch(`${base}/api/health`).then((r) => r.ok, () => false)) return; await sleep(100); }
+  for (let i = 0; i < 150; i++) { if (await fetch(`${base}/api/health`).then((r) => r.ok, () => false)) return; await sleep(100); }
   throw new Error('server did not start');
 });
-after(() => server?.kill());
+after(async () => {
+  server?.kill();
+  await new Promise((r) => server?.once('exit', r));
+  await db?.drop();
+});
 
 async function upload(file: string, chunks = 1, modifiedAt?: string) {
   const data = readFileSync(file), name = file.split('/').pop()!;

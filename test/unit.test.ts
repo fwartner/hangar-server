@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseMeta, djiModel, parseSonyXml, iso6709, srtGps, frameRate } from '../src/probe.ts';
-import { findShoot, shootFolder, cameraFolder, safeName, km } from '../src/organize.ts';
-import { buildFcpxml, frameDuration } from '../src/fcpxml.ts';
+import { parseMeta, djiModel, parseSonyXml, iso6709, srtGps, frameRate } from '../dist/import/probe.js';
+import { findShoot, shootFolder, cameraFolder, safeName, km } from '../dist/import/organize.js';
+import { buildFcpxml, frameDuration } from '../dist/resolve/fcpxml.js';
 
 const mtime = new Date('2026-01-01T00:00:00Z');
 
@@ -104,26 +104,35 @@ test('FCPXML: frame rates and presets', () => {
 });
 
 test('first start creates an admin; a generated password must be changed', async () => {
-  const { openDb } = await import('../src/db.ts');
-  const { ensureAdmin, checkPassword } = await import('../src/auth.ts');
+  const { freshDatabase } = await import('./pg.ts');
+  const { PrismaClient } = await import('../dist/generated/prisma/client.js');
+  const { PrismaPg } = await import('@prisma/adapter-pg');
+  const { ensureAdmin } = await import('../dist/auth/ensure-admin.js');
+  const { checkPassword } = await import('../dist/auth/passwords.js');
   const { mkdtempSync, readFileSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
   const data = mkdtempSync(join(tmpdir(), 'hangar-admin-'));
   const resetPw = crypto.randomUUID();
-  const db = openDb(':memory:');
+  const pg = await freshDatabase('hangar_unit');
+  const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: pg.url }) });
   const log = console.log; console.log = () => {};
-  ensureAdmin(db, { adminEmail: 'boss@example.com', adminPassword: '', adminReset: false, data } as any);
-  const u = db.prepare('SELECT * FROM users').get() as any;
-  assert.equal(u.role, 'admin');
-  assert.equal(u.must_change, 1);
-  const pw = readFileSync(join(data, 'initial-admin.txt'), 'utf8').match(/password: (\S+)/)![1];
-  assert.ok(checkPassword(pw, u.pass));
-  ensureAdmin(db, { adminEmail: 'boss@example.com', adminPassword: '', adminReset: false, data } as any); // second start: untouched
-  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM users').get() as any).n, 1);
-  ensureAdmin(db, { adminEmail: 'boss@example.com', adminPassword: resetPw, adminReset: true, data } as any);
-  const after = db.prepare('SELECT * FROM users').get() as any;
-  console.log = log;
-  assert.ok(checkPassword(resetPw, after.pass));
-  assert.equal(after.must_change, 0);
+  try {
+    await ensureAdmin(db, { adminEmail: 'boss@example.com', adminPassword: '', adminReset: false, data } as any);
+    const u = (await db.user.findFirst())!;
+    assert.equal(u.role, 'admin');
+    assert.equal(u.mustChange, true);
+    const pw = readFileSync(join(data, 'initial-admin.txt'), 'utf8').match(/password: (\S+)/)![1];
+    assert.ok(checkPassword(pw, u.pass));
+    await ensureAdmin(db, { adminEmail: 'boss@example.com', adminPassword: '', adminReset: false, data } as any); // second start: untouched
+    assert.equal(await db.user.count(), 1);
+    await ensureAdmin(db, { adminEmail: 'boss@example.com', adminPassword: resetPw, adminReset: true, data } as any);
+    const after = (await db.user.findFirst())!;
+    assert.ok(checkPassword(resetPw, after.pass));
+    assert.equal(after.mustChange, false);
+  } finally {
+    console.log = log;
+    await db.$disconnect();
+    await pg.drop();
+  }
 });
