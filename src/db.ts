@@ -39,9 +39,40 @@ CREATE TABLE IF NOT EXISTS shares (
   expires_at TEXT, pass TEXT, download TEXT NOT NULL DEFAULT 'proxy', created_by TEXT NOT NULL, created TEXT NOT NULL);
 `;
 
+const ORG_SCHEMA = `
+CREATE TABLE IF NOT EXISTS teams (id TEXT PRIMARY KEY, name TEXT NOT NULL, color TEXT, created TEXT NOT NULL, seq INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS team_members (
+  team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL DEFAULT 'editor', PRIMARY KEY (team_id, user_id));
+CREATE TABLE IF NOT EXISTS clients (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, contact TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '', team_id TEXT REFERENCES teams(id) ON DELETE SET NULL, created TEXT NOT NULL, seq INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS projects (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, client_id TEXT REFERENCES clients(id) ON DELETE SET NULL,
+  team_id TEXT NOT NULL REFERENCES teams(id), status TEXT NOT NULL DEFAULT 'planning', starts_on TEXT, due_on TEXT,
+  description TEXT NOT NULL DEFAULT '', color TEXT, tags TEXT NOT NULL DEFAULT '[]', created TEXT NOT NULL, seq INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS projects_team ON projects(team_id);
+`;
+
+/** Columns added after v0.1: added in place so existing databases keep working. */
+const COLUMNS: [table: string, column: string, def: string][] = [
+  ['users', 'must_change', 'INTEGER NOT NULL DEFAULT 0'],
+  ['users', 'active', 'INTEGER NOT NULL DEFAULT 1'],
+  ['shoots', 'project_id', 'TEXT REFERENCES projects(id) ON DELETE SET NULL'],
+  ['shoots', 'notes', "TEXT NOT NULL DEFAULT ''"],
+  ['shoots', 'created_by', 'TEXT'],
+  ['jobs', 'user_id', 'TEXT'],
+];
+
 export function openDb(file: string): Db {
   const db = new DatabaseSync(file);
   db.exec(SCHEMA);
+  db.exec(ORG_SCHEMA);
+  for (const [table, column, def] of COLUMNS) {
+    const has = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === column);
+    if (!has) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${def}`);
+  }
+  db.exec(`UPDATE users SET role = 'admin' WHERE role = 'owner'; UPDATE users SET role = 'member' WHERE role NOT IN ('admin', 'member');`);
   return db;
 }
 
@@ -79,7 +110,8 @@ export function shootJson(db: Db, r: Row) {
   return {
     id: r.id, name: r.name, place: r.place ?? null, startAt: r.start_at, endAt: r.end_at,
     cameras: rollsFor(db, r.id), assetCount: agg.n, runtime: Math.round(agg.runtime), size: agg.size,
-    tags: JSON.parse(r.tags), folder: r.folder, seq: r.seq,
+    tags: JSON.parse(r.tags), folder: r.folder, projectId: r.project_id ?? null, notes: r.notes ?? '',
+    createdBy: r.created_by ?? null, seq: r.seq,
   };
 }
 
@@ -108,18 +140,6 @@ export function assetsOfShoot(db: Db, shootId: string) {
   const rolls = rollsFor(db, shootId);
   return (db.prepare('SELECT * FROM assets WHERE shoot_id = ? ORDER BY captured_at').all(shootId) as Row[])
     .map((r) => assetJson(r, rolls));
-}
-
-export function sync(db: Db, since: number) {
-  const seq = currentSeq(db);
-  const shoots = (db.prepare('SELECT * FROM shoots WHERE seq > ? ORDER BY seq').all(since) as Row[]).map((r) => shootJson(db, r));
-  const rollCache = new Map<string, ReturnType<typeof rollsFor>>();
-  const assets = (db.prepare('SELECT * FROM assets WHERE seq > ? ORDER BY seq').all(since) as Row[]).map((r) => {
-    if (!rollCache.has(r.shoot_id)) rollCache.set(r.shoot_id, rollsFor(db, r.shoot_id));
-    return assetJson(r, rollCache.get(r.shoot_id)!);
-  });
-  const deleted = db.prepare('SELECT entity, id FROM tombstones WHERE seq > ? ORDER BY seq').all(since);
-  return { seq, shoots, assets, deleted };
 }
 
 /** Bump a shoot and all its assets: camera rolls and totals may have shifted. */

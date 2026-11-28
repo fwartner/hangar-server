@@ -10,6 +10,9 @@ services:
       HANGAR_PUBLIC_URL: ${HANGAR_PUBLIC_URL:-http://localhost:8080}
       HANGAR_SHOOT_GAP_HOURS: ${HANGAR_SHOOT_GAP_HOURS:-3}
       HANGAR_SHOOT_GAP_KM: ${HANGAR_SHOOT_GAP_KM:-5}
+      HANGAR_ADMIN_EMAIL: ${HANGAR_ADMIN_EMAIL:-admin@hangar.local}
+      HANGAR_ADMIN_PASSWORD: ${HANGAR_ADMIN_PASSWORD:-}
+      HANGAR_ADMIN_RESET: ${HANGAR_ADMIN_RESET:-0}
     volumes:
       - ${HANGAR_LIBRARY:-./data/library}:/library   # organized originals
       - ${HANGAR_INGEST:-./data/ingest}:/ingest      # drop card dumps here

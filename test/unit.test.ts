@@ -102,3 +102,28 @@ test('FCPXML: frame rates and presets', () => {
   const filtered = buildFcpxml({ name: 'F', root: '/x', clips, preset: 'chronological', minRating: 3 });
   assert.equal(filtered.match(/<asset id=/g)?.length, 1);
 });
+
+test('first start creates an admin; a generated password must be changed', async () => {
+  const { openDb } = await import('../src/db.ts');
+  const { ensureAdmin, checkPassword } = await import('../src/auth.ts');
+  const { mkdtempSync, readFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const data = mkdtempSync(join(tmpdir(), 'hangar-admin-'));
+  const resetPw = crypto.randomUUID();
+  const db = openDb(':memory:');
+  const log = console.log; console.log = () => {};
+  ensureAdmin(db, { adminEmail: 'boss@example.com', adminPassword: '', adminReset: false, data } as any);
+  const u = db.prepare('SELECT * FROM users').get() as any;
+  assert.equal(u.role, 'admin');
+  assert.equal(u.must_change, 1);
+  const pw = readFileSync(join(data, 'initial-admin.txt'), 'utf8').match(/password: (\S+)/)![1];
+  assert.ok(checkPassword(pw, u.pass));
+  ensureAdmin(db, { adminEmail: 'boss@example.com', adminPassword: '', adminReset: false, data } as any); // second start: untouched
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM users').get() as any).n, 1);
+  ensureAdmin(db, { adminEmail: 'boss@example.com', adminPassword: resetPw, adminReset: true, data } as any);
+  const after = db.prepare('SELECT * FROM users').get() as any;
+  console.log = log;
+  assert.ok(checkPassword(resetPw, after.pass));
+  assert.equal(after.must_change, 0);
+});

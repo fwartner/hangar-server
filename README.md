@@ -22,7 +22,20 @@ cp .env.example .env    # set your library / ingest / cache folders and public a
 docker compose up -d
 ```
 
-Open `http://<server>:8080/setup` once to create the owner account.
+On first start Hangar creates an admin account. Set `HANGAR_ADMIN_EMAIL` and `HANGAR_ADMIN_PASSWORD` in `.env`, or
+leave the password empty: a random one is printed to the log (`docker compose logs hangar`) and saved to
+`data/db/initial-admin.txt`, and you set your own at first sign-in. Change email and password any time under
+**Account** in the web admin or the apps. Lost it? Start once with `HANGAR_ADMIN_RESET=1`.
+
+Then open `http://<server>:8080/admin` to manage **users, teams, clients and projects** and assign shoots.
+
+### Organizing work
+
+- **Clients → projects → shoots.** Projects belong to a team, optionally a client, and have a status (planning,
+  shooting, editing, review, delivered, archived), dates, a color and tags. New footage lands in the **Inbox**
+  until someone assigns its shoot to a project.
+- **Teams** hold people as manager (runs projects, clients and members), editor (rates, tags, assigns, shares) or
+  viewer (watches only). **Admins** see and manage everything; members only see their teams' work.
 
 | Folder | What goes there |
 |---|---|

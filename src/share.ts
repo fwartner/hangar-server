@@ -71,15 +71,5 @@ export function shareRoutes(r: R, db: Db, cfg: Config) {
     throw new HttpError(403, 'Not allowed for this link');
   });
 
-  // First-run page: lets the owner create an account from a browser, then points to the apps.
-  r.get('/setup', (req, res) => {
-    const needs = !db.prepare('SELECT 1 FROM users').get();
-    html(res, 200, page('Hangar', needs ? `<h1>Set up Hangar</h1><p class="meta">Create the owner account. Then sign in from the Mac and iPhone apps with this server's address.</p>
-      <form id="f" style="flex-direction:column;max-width:360px"><input name="name" placeholder="Name" required><input name="email" type="email" placeholder="Email" required>
-      <input name="password" type="password" minlength="8" placeholder="Password (8+ characters)" required><button>Create account</button><p id="m" class="meta"></p></form>
-      <script>f.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));d.device='Browser';
-      const r=await fetch('/api/setup',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(d)});
-      m.textContent=r.ok?'Done. Sign in from the apps.':(await r.json()).error}</script>`
-      : `<h1>Hangar is running</h1><p class="meta">Sign in from the Mac or iPhone app with this server's address.</p>`));
-  });
+  r.get('/setup', (req, res) => { res.writeHead(301, { location: '/admin' }).end(); });
 }

@@ -1,31 +1,67 @@
-# Hangar API (v1)
+# Hangar API (v2)
 
-Base URL: the server (`http://host:8080` on the LAN, `https://hangar.<tailnet>.ts.net` remote).
-All JSON. Times are ISO 8601 UTC strings. Auth: `Authorization: Bearer <token>` on every `/api/*`
-call except `/api/setup`, `/api/login` and `/api/health`.
+Base URL: the server, e.g. `https://hangar.example.com`. All JSON. Times are ISO 8601 UTC strings.
+Auth: `Authorization: Bearer <token>` on every `/api/*` call except `/api/login` and `/api/health`.
+Web admin for all of this: `/admin`.
 
-## Auth
+## Accounts and roles
+
+- **Admin** (`role: "admin"`): sees and manages everything — users, teams, clients, projects, all shoots.
+- **Member** (`role: "member"`): works inside teams. Per team a member is a `manager` (runs the team's projects,
+  clients and members), `editor` (rates, tags, notes, assigns shoots, shares) or `viewer` (watches only).
+- New footage lands in the **Inbox** (shoot without a project). Members see their teams' projects plus Inbox
+  shoots they uploaded themselves; admins see the whole Inbox.
+- The first start creates an admin from `HANGAR_ADMIN_EMAIL` / `HANGAR_ADMIN_PASSWORD`. Without a password a
+  random one is written to the log and `<data>/initial-admin.txt` and must be changed at first sign-in
+  (`user.mustChangePassword`). Start once with `HANGAR_ADMIN_RESET=1` to reset it.
 
 | Method | Path | Body | Returns |
 |---|---|---|---|
-| GET | `/api/health` | – | `{ ok: true, needsSetup: bool, version }` |
-| POST | `/api/setup` | `{ name, email, password, device }` (only while no user exists) | `{ token, user }` |
+| GET | `/api/health` | – | `{ ok: true, needsSetup: false, version }` |
 | POST | `/api/login` | `{ email, password, device }` | `{ token, user }` |
-| GET | `/api/me` | – | `{ user, devices: [{ id, name, lastSeen }] }` |
-| DELETE | `/api/devices/:id` | – | 204 (revokes that device token) |
-| POST | `/api/users` | `{ name, email, password, role: "editor"\|"viewer" }` (owner only) | `{ user }` |
+| GET | `/api/me` | – | `{ user, teams: [{ id, name, role }], devices: [{ id, name, lastSeen, current }] }` |
+| PATCH | `/api/me` | `{ name?, email?, password?, currentPassword }` (current password needed for email/password) | User |
+| DELETE | `/api/devices/:id` | – | 204 (signs that device out) |
 
-`user = { id, name, email, role: "owner" | "editor" | "viewer" }`. One token per device.
+`User = { id, name, email, role: "admin"|"member", mustChangePassword }`. One token per device. Changing your
+password signs out your other devices.
+
+## Organization
+
+| Method | Path | Body | Who | Returns |
+|---|---|---|---|---|
+| GET | `/api/users` | – | admin: everyone with teams; member: people in their teams | User[] |
+| POST | `/api/users` | `{ name, email, password, role?, mustChangePassword? = true }` | admin | User |
+| PATCH | `/api/users/:id` | `{ name?, email?, role?, active?, password? }` | admin | User |
+| DELETE | `/api/users/:id` | – | admin (not yourself, not the last admin) | 204 |
+| GET / POST | `/api/teams` | `{ name, color? }` | create: admin | Team[] / Team |
+| PATCH / DELETE | `/api/teams/:id` | `{ name?, color? }` | rename: manager; delete (no projects left): admin | Team / 204 |
+| PUT | `/api/teams/:id/members/:userId` | `{ role: "manager"\|"editor"\|"viewer" }` | manager | Team |
+| DELETE | `/api/teams/:id/members/:userId` | – | manager | Team |
+| GET / POST | `/api/clients` | `{ name, contact?, email?, phone?, notes?, teamId? }` (no team = all teams, admin only) | manager | Client[] / Client |
+| PATCH / DELETE | `/api/clients/:id` | same fields | manager | Client / 204 |
+| GET / POST | `/api/projects` | `{ name, teamId, clientId?, status?, startsOn?, dueOn?, description?, color?, tags? }` | manager | Project[] / Project |
+| PATCH / DELETE | `/api/projects/:id` | same fields; delete puts its shoots back in the Inbox | manager | Project / 204 |
+
+```ts
+Team = { id, name, color: string | null, members: { userId, name, email, role }[], seq }
+Client = { id, name, contact, email, phone, notes, teamId: string | null, seq }
+Project = { id, name, clientId: string | null, teamId, status: "planning"|"shooting"|"editing"|"review"|"delivered"|"archived",
+  startsOn: "YYYY-MM-DD" | null, dueOn: "YYYY-MM-DD" | null, description, color: string | null, tags: string[],
+  shootCount, clipCount, size, seq }
+```
 
 ## Sync
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/api/sync?since=<seq>` | `{ seq, shoots: Shoot[], assets: Asset[], deleted: [{ entity: "shoot"\|"asset", id }] }` |
+| GET | `/api/sync?since=<seq>` | `{ seq, full, teams, projects, clients, shoots, assets, deleted: [{ entity, id }] }` |
 | GET | `/api/events` | Server-Sent Events. Each event: `data: {"seq": 123}` whenever anything changes. |
 
 Clients keep the last `seq`, call `/api/sync?since=seq` on launch and on every event. `since=0` = full copy.
-Rows in `shoots`/`assets` are full replacements (upsert by `id`).
+Rows are full replacements (upsert by `id`); `deleted` entities are `shoot`, `asset`, `team`, `client`, `project`.
+Only what the signed-in user may see is returned. **`full: true`** means access changed (team membership, a shoot
+moved to another project, …): the response is a complete copy and the client must replace its local cache.
 
 ```ts
 Shoot = {
@@ -33,7 +69,8 @@ Shoot = {
   startAt: string, endAt: string,
   cameras: { roll: "A"|"B"|..., make: string, model: string, count: number }[],
   assetCount: number, runtime: number /* seconds */, size: number /* bytes */,
-  tags: string[], folder: string /* relative to library */, seq: number
+  tags: string[], folder: string /* relative to library */,
+  projectId: string | null /* null = Inbox */, notes: string, createdBy: string | null, seq: number
 }
 Asset = {
   id: string, shootId: string, kind: "video" | "photo",
@@ -53,7 +90,7 @@ Asset = {
 
 | Method | Path | Body / Query | Returns |
 |---|---|---|---|
-| PATCH | `/api/shoots/:id` | `{ name?, tags? }` | Shoot |
+| PATCH | `/api/shoots/:id` | `{ name?, tags?, notes?, projectId? }` (editor; moving needs editor in the target team, `null` = Inbox) | Shoot |
 | PATCH | `/api/assets/:id` | `{ rating?, rejected?, notes?, tags?, markers? }` | Asset |
 | GET | `/api/assets/:id/poster.jpg` | – | JPEG (640 px wide) |
 | GET | `/api/assets/:id/proxy.mp4` | – | H.264 1080p MP4, supports `Range` |

@@ -1,63 +1,31 @@
-import { createWriteStream, statfsSync, readdirSync, statSync } from 'node:fs';
+import { createWriteStream, statfsSync, readdirSync, statSync, readFileSync } from 'node:fs';
 import { mkdir, stat, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { randomBytes } from 'node:crypto';
-import { type Db, newId, now, nextSeq, sync, onChange, getShoot, getAsset, assetsOfShoot, touchShoot, currentSeq } from './db.ts';
+import { type Db, newId, now, nextSeq, onChange, getShoot, getAsset, assetsOfShoot, touchShoot, currentSeq } from './db.ts';
+import { sync, shootRow, requireSeeShoot, requireEditShoot, requireTeam, accessChanged, isAdmin, shootScope } from './access.ts';
+import { orgRoutes } from './org.ts';
 import { router, body, sendFile, json, HttpError, type Req } from './http.ts';
-import { requireUser, hashPassword, checkPassword, issueToken, validEmail } from './auth.ts';
+import { requireUser, hashPassword } from './auth.ts';
 import { enqueue, posterPath, proxyPath } from './importer.ts';
 import { buildFcpxml, type Preset } from './fcpxml.ts';
 import { shareRoutes } from './share.ts';
 import type { Config } from './config.ts';
 
-const VERSION = '0.1.0';
+const VERSION = '0.2.0';
 const str = (v: unknown, max = 500) => (typeof v === 'string' ? v.slice(0, max) : undefined);
 const tagList = (v: unknown) => Array.isArray(v) ? [...new Set(v.filter((t) => typeof t === 'string' && t.trim()).map((t) => t.trim().slice(0, 40)))].slice(0, 50) : undefined;
 
 export function routes(db: Db, cfg: Config) {
   const r = router();
-  const auth = (req: Req, write = false) => requireUser(db, req, req.query, write);
+  const auth = (req: Req) => requireUser(db, req, req.query);
 
-  // --- auth
-  r.get('/api/health', () => ({ ok: true, needsSetup: !db.prepare('SELECT 1 FROM users').get(), version: VERSION }));
-  r.post('/api/setup', async (req) => {
-    const b = await body(req);
-    if (db.prepare('SELECT 1 FROM users').get()) throw new HttpError(409, 'Already set up');
-    return createUser(b, 'owner', true);
-  });
-  r.post('/api/login', async (req) => {
-    const b = await body(req);
-    const u = db.prepare('SELECT * FROM users WHERE email = ?').get(String(b.email ?? '')) as any;
-    if (!u || !checkPassword(String(b.password ?? ''), u.pass)) throw new HttpError(401, 'Wrong email or password');
-    return { token: issueToken(db, u.id, b.device), user: { id: u.id, name: u.name, email: u.email, role: u.role } };
-  });
-  r.get('/api/me', (req) => {
-    const user = auth(req);
-    return { user, devices: db.prepare('SELECT id, device AS name, last_seen AS lastSeen FROM tokens WHERE user_id = ?').all(user.id) };
-  });
-  r.del('/api/devices/:id', (req, res) => {
-    const user = auth(req);
-    db.prepare('DELETE FROM tokens WHERE id = ? AND user_id = ?').run(req.params.id, user.id);
-    res.writeHead(204).end();
-  });
-  r.post('/api/users', async (req) => {
-    if (auth(req).role !== 'owner') throw new HttpError(403, 'Only the owner can invite people');
-    const b = await body(req);
-    return createUser(b, ['editor', 'viewer'].includes(b.role) ? b.role : 'viewer', false);
-  });
-  function createUser(b: any, role: string, withToken: boolean) {
-    if (!validEmail(b.email)) throw new HttpError(400, 'Valid email required');
-    if (typeof b.password !== 'string' || b.password.length < 8) throw new HttpError(400, 'Password needs at least 8 characters');
-    if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(b.email)) throw new HttpError(409, 'Email already in use');
-    const id = newId(), name = str(b.name, 80) || b.email.split('@')[0];
-    db.prepare('INSERT INTO users(id, name, email, pass, role, created) VALUES(?,?,?,?,?,?)').run(id, name, b.email, hashPassword(b.password), role, now());
-    const user = { id, name, email: b.email, role };
-    return withToken ? { token: issueToken(db, id, b.device), user } : { user };
-  }
+  r.get('/api/health', () => ({ ok: true, needsSetup: false, version: VERSION }));
+  orgRoutes(r, db);
 
   // --- sync
-  r.get('/api/sync', (req) => { auth(req); return sync(db, Math.max(0, Number(req.query.get('since')) || 0)); });
+  r.get('/api/sync', (req) => sync(db, auth(req), Math.max(0, Number(req.query.get('since')) || 0)));
   r.get('/api/events', (req, res) => {
     auth(req);
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
@@ -73,17 +41,28 @@ export function routes(db: Db, cfg: Config) {
 
   // --- library
   r.patch('/api/shoots/:id', async (req) => {
-    auth(req, true);
-    if (!getShoot(db, req.params.id)) throw new HttpError(404, 'Shoot not found');
+    const user = auth(req), s = shootRow(db, req.params.id);
+    requireEditShoot(db, user, s);
     const b = await body(req), name = str(b.name, 80)?.trim(), tags = tagList(b.tags);
-    if (name) db.prepare('UPDATE shoots SET name = ? WHERE id = ?').run(name, req.params.id); // folder stays: files never move after import
-    if (tags) db.prepare('UPDATE shoots SET tags = ? WHERE id = ?').run(JSON.stringify(tags), req.params.id);
-    touchShoot(db, req.params.id);
-    return getShoot(db, req.params.id);
+    if (name) db.prepare('UPDATE shoots SET name = ? WHERE id = ?').run(name, s.id); // folder stays: files never move after import
+    if (tags) db.prepare('UPDATE shoots SET tags = ? WHERE id = ?').run(JSON.stringify(tags), s.id);
+    if (typeof b.notes === 'string') db.prepare('UPDATE shoots SET notes = ? WHERE id = ?').run(b.notes.slice(0, 8000), s.id);
+    if (b.projectId !== undefined && (b.projectId || null) !== s.project_id) {
+      if (b.projectId) {
+        const p = db.prepare('SELECT team_id FROM projects WHERE id = ?').get(String(b.projectId)) as any;
+        if (!p) throw new HttpError(404, 'Project not found');
+        requireTeam(db, user, p.team_id, 'editor');
+      }
+      db.prepare('UPDATE shoots SET project_id = ? WHERE id = ?').run(b.projectId || null, s.id);
+      accessChanged(db);
+    }
+    touchShoot(db, s.id);
+    return getShoot(db, s.id);
   });
   r.patch('/api/assets/:id', async (req) => {
-    auth(req, true);
-    if (!getAsset(db, req.params.id)) throw new HttpError(404, 'Clip not found');
+    const user = auth(req), asset = getAsset(db, req.params.id);
+    if (!asset) throw new HttpError(404, 'Clip not found');
+    requireEditShoot(db, user, shootRow(db, asset.shootId));
     const b = await body(req), sets: string[] = [], vals: any[] = [];
     if (Number.isInteger(b.rating) && b.rating >= 0 && b.rating <= 5) { sets.push('rating = ?'); vals.push(b.rating); }
     if (typeof b.rejected === 'boolean') { sets.push('rejected = ?'); vals.push(b.rejected ? 1 : 0); }
@@ -100,9 +79,9 @@ export function routes(db: Db, cfg: Config) {
     return getAsset(db, req.params.id);
   });
   const assetFile = (req: Req) => {
-    auth(req);
-    const a = getAsset(db, req.params.id);
+    const user = auth(req), a = getAsset(db, req.params.id);
     if (!a) throw new HttpError(404, 'Clip not found');
+    requireSeeShoot(db, user, shootRow(db, a.shootId));
     return a;
   };
   r.get('/api/assets/:id/poster.jpg', (req, res) => sendFile(req, res, posterPath(cfg, assetFile(req).id), { cache: true }));
@@ -137,14 +116,14 @@ export function routes(db: Db, cfg: Config) {
   // --- uploads (resumable, tus-like)
   const partPath = (id: string) => join(cfg.uploads, `${id}.part`);
   const upload = (req: Req) => {
-    const user = auth(req, true);
+    const user = auth(req);
     const u = db.prepare('SELECT * FROM uploads WHERE id = ? AND user_id = ?').get(req.params.id, user.id) as any;
     if (!u) throw new HttpError(404, 'Upload not found');
     return u;
   };
   const offsetOf = async (id: string) => (await stat(partPath(id)).catch(() => ({ size: 0 }))).size;
   r.post('/api/uploads', async (req) => {
-    const user = auth(req, true), b = await body(req);
+    const user = auth(req), b = await body(req);
     const name = str(b.name, 255)?.replace(/[\/\\]/g, '_');
     if (!name || name.startsWith('.') || !Number.isSafeInteger(b.size) || b.size <= 0) throw new HttpError(400, 'name and size required');
     const id = newId();
@@ -174,15 +153,15 @@ export function routes(db: Db, cfg: Config) {
       await mkdir(dir, { recursive: true });
       await rename(partPath(u.id), join(dir, u.name));
       db.prepare('DELETE FROM uploads WHERE id = ?').run(u.id);
-      enqueue(db, join(dir, u.name));
+      enqueue(db, join(dir, u.name), u.user_id); // new shoots from this upload start in the uploader's Inbox
     }
     res.writeHead(204, { 'upload-offset': size }).end();
   });
 
   // --- shares
   r.post('/api/shares', async (req) => {
-    const user = auth(req, true), b = await body(req);
-    if (!getShoot(db, String(b.shootId))) throw new HttpError(404, 'Shoot not found');
+    const user = auth(req), b = await body(req);
+    requireEditShoot(db, user, shootRow(db, String(b.shootId)));
     const token = randomBytes(9).toString('base64url');
     const days = Number(b.expiresDays);
     const expires = Number.isFinite(days) && days > 0 ? new Date(Date.now() + days * 864e5).toISOString() : null;
@@ -192,10 +171,16 @@ export function routes(db: Db, cfg: Config) {
       .run(token, b.shootId, minRating, expires, typeof b.password === 'string' && b.password ? hashPassword(b.password) : null, download, user.id, now());
     return shareJson(db.prepare('SELECT * FROM shares WHERE token = ?').get(token));
   });
-  r.get('/api/shares', (req) => { auth(req); return (db.prepare('SELECT * FROM shares ORDER BY created DESC').all() as any[]).map(shareJson); });
+  r.get('/api/shares', (req) => {
+    const scope = shootScope(auth(req));
+    return (db.prepare(`SELECT sh.* FROM shares sh JOIN shoots s ON s.id = sh.shoot_id WHERE ${scope.sql} ORDER BY sh.created DESC`)
+      .all(...scope.params) as any[]).map(shareJson);
+  });
   r.del('/api/shares/:token', (req, res) => {
-    auth(req, true);
-    db.prepare('DELETE FROM shares WHERE token = ?').run(req.params.token);
+    const user = auth(req), sh = db.prepare('SELECT * FROM shares WHERE token = ?').get(req.params.token) as any;
+    if (!sh) throw new HttpError(404, 'Share not found');
+    if (sh.created_by !== user.id && !isAdmin(user)) requireEditShoot(db, user, shootRow(db, sh.shoot_id));
+    db.prepare('DELETE FROM shares WHERE token = ?').run(sh.token);
     res.writeHead(204).end();
   });
   const shareJson = (s: any) => ({ token: s.token, url: `${cfg.publicUrl}/s/${s.token}`, shootId: s.shoot_id, minRating: s.min_rating,
@@ -203,9 +188,8 @@ export function routes(db: Db, cfg: Config) {
 
   // --- DaVinci Resolve
   const selected = (req: Req) => {
-    auth(req);
-    const shoot = getShoot(db, req.params.id);
-    if (!shoot) throw new HttpError(404, 'Shoot not found');
+    requireSeeShoot(db, auth(req), shootRow(db, req.params.id));
+    const shoot = getShoot(db, req.params.id)!;
     const minRating = Math.min(5, Math.max(0, Number(req.query.get('minRating')) || 0));
     const proxy = req.query.get('media') === 'proxy';
     const assets = assetsOfShoot(db, shoot.id).filter((a) => !a.rejected && a.rating >= minRating && (!proxy || a.hasProxy));
@@ -231,7 +215,13 @@ export function routes(db: Db, cfg: Config) {
   });
 
   shareRoutes(r, db, cfg);
-  r.get('/', (req, res) => { res.writeHead(302, { location: '/setup' }).end(); });
+  r.get('/', (req, res) => { res.writeHead(302, { location: '/admin' }).end(); });
+  const adminPage = readFileSync(new URL('./admin.html', import.meta.url));
+  r.get('/admin', (req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer',
+      'content-security-policy': "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:" });
+    res.end(adminPage);
+  });
   return r;
 }
 

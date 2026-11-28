@@ -20,6 +20,10 @@ export const config = {
   /** Seconds a file in /ingest must stay unchanged before import (card copies in progress). */
   ingestSettle: Number(env.HANGAR_INGEST_SETTLE ?? 10),
   proxyHeight: Number(env.HANGAR_PROXY_HEIGHT ?? 1080),
+  adminEmail: env.HANGAR_ADMIN_EMAIL ?? 'admin@hangar.local',
+  adminPassword: env.HANGAR_ADMIN_PASSWORD ?? '',
+  /** Start once with 1 to reset the admin's password from HANGAR_ADMIN_PASSWORD (or a new random one). */
+  adminReset: env.HANGAR_ADMIN_RESET === '1',
 };
 
 export type Config = typeof config;

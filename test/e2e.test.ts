@@ -20,7 +20,7 @@ const api = async (path: string, init: RequestInit & { json?: unknown } = {}) =>
   if (init.json !== undefined) { headers['content-type'] = 'application/json'; init.body = JSON.stringify(init.json); }
   return fetch(base + path, { ...init, headers });
 };
-const ownerPw = randomUUID(), viewerPw = randomUUID(), sharePw = randomUUID();
+const ownerPw = randomUUID(), viewerPw = randomUUID(), sharePw = randomUUID(), newPw = randomUUID(), badPw = randomUUID();
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 before(async () => {
@@ -38,7 +38,8 @@ before(async () => {
   server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'src/main.ts'], {
     env: { ...process.env, PORT: String(port), HANGAR_DATA: join(dir, 'data'), HANGAR_LIBRARY: join(dir, 'library'),
       HANGAR_CACHE: join(dir, 'cache'), HANGAR_INGEST: join(dir, 'ingest'), HANGAR_CITIES: join(dir, 'cities.txt'),
-      HANGAR_INGEST_SETTLE: '0', HANGAR_PUBLIC_URL: 'https://hangar.test' },
+      HANGAR_INGEST_SETTLE: '0', HANGAR_PUBLIC_URL: 'https://hangar.test',
+      HANGAR_ADMIN_EMAIL: 'admin@example.com', HANGAR_ADMIN_PASSWORD: ownerPw },
     stdio: ['ignore', 'inherit', 'inherit'],
   });
   for (let i = 0; i < 50; i++) { if (await fetch(`${base}/api/health`).then((r) => r.ok, () => false)) return; await sleep(100); }
@@ -68,12 +69,20 @@ async function waitForQueue(done: number) {
   throw new Error('import queue did not finish');
 }
 
-test('setup, import from upload and watch folder, sync, stream, share, export to Resolve', async () => {
-  assert.equal((await (await fetch(`${base}/api/health`)).json()).needsSetup, true);
-  const setup = await api('/api/setup', { method: 'POST', json: { name: 'Owner', email: 'owner@example.com', password: ownerPw, device: 'test' } });
-  assert.equal(setup.status, 200);
-  token = (await setup.json()).token;
-  assert.equal((await api('/api/setup', { method: 'POST', json: { email: 'x@example.com', password: ownerPw } })).status, 409);
+const login = async (email: string, password: string) => {
+  const r = await api('/api/login', { method: 'POST', json: { email, password, device: 'test' } });
+  assert.equal(r.status, 200, `login ${email}`);
+  return (await r.json()) as { token: string; user: any };
+};
+let admin = '';
+
+test('admin from env, import from upload and watch folder, sync, stream, share, export to Resolve', async () => {
+  assert.equal((await (await fetch(`${base}/api/health`)).json()).needsSetup, false);
+  const signedIn = await login('admin@example.com', ownerPw);
+  assert.equal(signedIn.user.role, 'admin');
+  assert.equal(signedIn.user.mustChangePassword, false);
+  token = admin = signedIn.token;
+  assert.equal((await api('/api/setup', { method: 'POST', json: { email: 'x@example.com', password: ownerPw } })).status, 410);
 
   // 1) watch folder: drone clip + its SRT sidecar
   copyFileSync(join(dir, 'DJI_0830.MP4'), join(dir, 'ingest', 'DJI_0830.MP4'));
@@ -130,13 +139,6 @@ test('setup, import from upload and watch folder, sync, stream, share, export to
   assert.match(first, /^data: \{"seq":\d+\}/);
   await reader.cancel();
 
-  // viewers can read but not edit
-  await api('/api/users', { method: 'POST', json: { email: 'v@example.com', password: viewerPw, role: 'viewer' } });
-  const owner = token;
-  token = (await (await api('/api/login', { method: 'POST', json: { email: 'v@example.com', password: viewerPw, device: 'phone' } })).json()).token;
-  assert.equal((await api(`/api/assets/${drone.id}`, { method: 'PATCH', json: { rating: 1 } })).status, 403);
-  assert.equal((await api('/api/sync?since=0')).status, 200);
-  token = owner;
 
   // share links
   const share = await (await api('/api/shares', { method: 'POST', json: { shootId: nov.id, download: 'original' } })).json();
@@ -167,4 +169,81 @@ test('setup, import from upload and watch folder, sync, stream, share, export to
   assert.match(xml, /lane="2"/);
   assert.match(xml, /value="★★★★ opener"/);
   assert.equal((await api(`/api/shoots/${nov.id}/fcpxml?root=relative`)).status, 400);
+});
+
+test('teams, clients, projects and who sees what', async () => {
+  token = admin;
+  const all = await (await api('/api/sync?since=0')).json();
+  const nov = all.shoots.find((s: any) => s.startAt.startsWith('2026-11-05'));
+  assert.equal(nov.projectId, null); // new footage starts in the Inbox
+
+  // admin builds the organization
+  const team = await (await api('/api/teams', { method: 'POST', json: { name: 'Film crew', color: '#E85AD8' } })).json();
+  const client = await (await api('/api/clients', { method: 'POST', json: { name: 'Port Authority', contact: 'Jana', email: 'jana@example.com', teamId: team.id } })).json();
+  const project = await (await api('/api/projects', { method: 'POST', json: { name: 'Harbour film', teamId: team.id, clientId: client.id, status: 'shooting', dueOn: '2026-12-20' } })).json();
+  assert.equal(project.clientId, client.id);
+  assert.equal(project.status, 'shooting');
+  const member = await (await api('/api/users', { method: 'POST', json: { name: 'Mia', email: 'mia@example.com', password: viewerPw } })).json();
+  assert.equal(member.role, 'member');
+  assert.equal(member.mustChangePassword, true); // temporary password from the admin
+
+  // a member outside the team sees nothing and cannot edit
+  const mia = await login('mia@example.com', viewerPw);
+  token = mia.token;
+  let view = await (await api('/api/sync?since=0')).json();
+  assert.equal(view.shoots.length, 0);
+  assert.equal(view.projects.length, 0);
+  const cursor = view.seq;
+  assert.equal((await api('/api/teams', { method: 'POST', json: { name: 'Nope' } })).status, 403);
+  assert.equal((await api('/api/users')).status, 200);
+
+  // join as viewer, shoot goes into the project → member gets a full copy with it
+  token = admin;
+  await api(`/api/teams/${team.id}/members/${member.user ? member.user.id : member.id}`, { method: 'PUT', json: { role: 'viewer' } });
+  const moved = await (await api(`/api/shoots/${nov.id}`, { method: 'PATCH', json: { projectId: project.id, notes: 'Day 1' } })).json();
+  assert.equal(moved.projectId, project.id);
+  token = mia.token;
+  view = await (await api(`/api/sync?since=${cursor}`)).json();
+  assert.equal(view.full, true);
+  assert.deepEqual(view.shoots.map((s: any) => s.id), [nov.id]);
+  assert.equal(view.projects[0].shootCount, 1);
+  assert.equal(view.clients[0].name, 'Port Authority');
+  assert.equal(view.teams[0].members[0].role, 'viewer');
+  const clip = view.assets[0];
+  assert.equal((await api(`/api/assets/${clip.id}/poster.jpg`)).status, 200);
+  assert.equal((await api(`/api/assets/${clip.id}`, { method: 'PATCH', json: { rating: 1 } })).status, 403); // viewer
+  assert.equal((await api(`/api/projects/${project.id}`, { method: 'PATCH', json: { status: 'editing' } })).status, 403);
+
+  // editor may rate; manager may run the project
+  token = admin;
+  await api(`/api/teams/${team.id}/members/${mia.user.id}`, { method: 'PUT', json: { role: 'editor' } });
+  token = mia.token;
+  assert.equal((await api(`/api/assets/${clip.id}`, { method: 'PATCH', json: { rating: 2 } })).status, 200);
+  token = admin;
+  await api(`/api/teams/${team.id}/members/${mia.user.id}`, { method: 'PUT', json: { role: 'manager' } });
+  token = mia.token;
+  assert.equal((await (await api(`/api/projects/${project.id}`, { method: 'PATCH', json: { status: 'editing' } })).json()).status, 'editing');
+
+  // own account: current password needed, then the temporary password is gone
+  assert.equal((await api('/api/me', { method: 'PATCH', json: { password: newPw, currentPassword: badPw } })).status, 403);
+  const updated = await (await api('/api/me', { method: 'PATCH', json: { email: 'mia@studio.example', password: newPw, currentPassword: viewerPw } })).json();
+  assert.equal(updated.mustChangePassword, false);
+  assert.equal((await login('mia@studio.example', newPw)).user.name, 'Mia');
+
+  // admins: cannot delete themselves or the last admin; deactivating signs a user out
+  token = admin;
+  const meNow = await (await api('/api/me')).json();
+  assert.equal((await api(`/api/users/${meNow.user.id}`, { method: 'DELETE' })).status, 409);
+  assert.equal((await api(`/api/users/${meNow.user.id}`, { method: 'PATCH', json: { role: 'member' } })).status, 409);
+  await api(`/api/users/${mia.user.id}`, { method: 'PATCH', json: { active: false } });
+  token = mia.token;
+  assert.equal((await api('/api/sync?since=0')).status, 401);
+
+  // deleting the project puts its shoots back into the Inbox
+  token = admin;
+  assert.equal((await api(`/api/projects/${project.id}`, { method: 'DELETE' })).status, 204);
+  const after = await (await api('/api/sync?since=0')).json();
+  assert.equal(after.shoots.find((s: any) => s.id === nov.id).projectId, null);
+  assert.equal((await api('/api/teams/' + team.id, { method: 'DELETE' })).status, 204);
+  assert.equal((await fetch(`${base}/admin`)).headers.get('content-type'), 'text/html; charset=utf-8');
 });

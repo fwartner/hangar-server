@@ -12,8 +12,8 @@ import type { Config } from './config.ts';
 const run = promisify(execFile);
 const isMedia = (p: string) => VIDEO_EXT.has(extname(p).toLowerCase()) || PHOTO_EXT.has(extname(p).toLowerCase());
 
-export function enqueue(db: Db, path: string) {
-  db.prepare('INSERT INTO jobs(path, created, updated) VALUES(?, ?, ?)').run(path, now(), now());
+export function enqueue(db: Db, path: string, userId: string | null = null) {
+  db.prepare('INSERT INTO jobs(path, user_id, created, updated) VALUES(?, ?, ?, ?)').run(path, userId, now(), now());
   wake();
 }
 
@@ -48,7 +48,7 @@ async function uniquePath(base: string) {
 }
 
 /** Import one staged file: dedupe, probe, place into a shoot, file it in the library, make poster + proxy. */
-export async function importFile(db: Db, cfg: Config, path: string): Promise<string> {
+export async function importFile(db: Db, cfg: Config, path: string, userId: string | null = null): Promise<string> {
   const hash = await sha256(path);
   const sidecars = await sidecarsOf(path);
   if (db.prepare('SELECT 1 FROM assets WHERE sha256 = ?').get(hash)) {
@@ -56,7 +56,7 @@ export async function importFile(db: Db, cfg: Config, path: string): Promise<str
     return 'duplicate';
   }
   const meta = await probeFile(path, sidecars);
-  const shootId = placeInShoot(db, cfg, meta);
+  const shootId = placeInShoot(db, cfg, meta, userId);
   const shoot = db.prepare('SELECT folder FROM shoots WHERE id = ?').get(shootId) as { folder: string };
   const target = await uniquePath(join(cfg.library, shoot.folder, cameraFolder(meta.make, meta.model), basename(path)));
   await moveFile(path, target);
@@ -74,7 +74,7 @@ export async function importFile(db: Db, cfg: Config, path: string): Promise<str
   return id;
 }
 
-function placeInShoot(db: Db, cfg: Config, meta: Meta): string {
+function placeInShoot(db: Db, cfg: Config, meta: Meta, userId: string | null): string {
   const shoots = (db.prepare('SELECT id, start_at AS startAt, end_at AS endAt, lat, lon FROM shoots').all() as ShootLite[]);
   const hit = findShoot(shoots, meta.capturedAt, meta.gps, cfg.shootGapHours, cfg.shootGapKm);
   if (hit) {
@@ -85,9 +85,9 @@ function placeInShoot(db: Db, cfg: Config, meta: Meta): string {
     return hit.id;
   }
   const place = placeFor(meta.gps, cfg.cities), name = defaultShootName(place, meta.capturedAt), id = newId();
-  db.prepare('INSERT INTO shoots(id, name, place, start_at, end_at, lat, lon, folder, seq) VALUES(?,?,?,?,?,?,?,?,?)')
+  db.prepare('INSERT INTO shoots(id, name, place, start_at, end_at, lat, lon, folder, created_by, seq) VALUES(?,?,?,?,?,?,?,?,?,?)')
     .run(id, name, place, meta.capturedAt, meta.capturedAt, meta.gps?.lat ?? null, meta.gps?.lon ?? null,
-      shootFolder(meta.capturedAt, name), nextSeq(db));
+      shootFolder(meta.capturedAt, name), userId, nextSeq(db));
   return id;
 }
 
@@ -123,11 +123,11 @@ const wake = () => { wakeUp?.(); wakeUp = null; };
 export async function worker(db: Db, cfg: Config, signal: AbortSignal) {
   db.prepare(`UPDATE jobs SET status = 'waiting' WHERE status = 'running'`).run();
   while (!signal.aborted) {
-    const job = db.prepare(`SELECT id, path FROM jobs WHERE status = 'waiting' ORDER BY id LIMIT 1`).get() as { id: number; path: string } | undefined;
+    const job = db.prepare(`SELECT id, path, user_id FROM jobs WHERE status = 'waiting' ORDER BY id LIMIT 1`).get() as { id: number; path: string; user_id: string | null } | undefined;
     if (!job) { await new Promise<void>((r) => { wakeUp = r; setTimeout(r, 2000); }); continue; }
     db.prepare(`UPDATE jobs SET status = 'running', updated = ? WHERE id = ?`).run(now(), job.id);
     try {
-      const result = await importFile(db, cfg, job.path);
+      const result = await importFile(db, cfg, job.path, job.user_id);
       db.prepare(`UPDATE jobs SET status = 'done', result = ?, updated = ? WHERE id = ?`).run(result, now(), job.id);
       await rmdir(dirname(job.path)).catch(() => {}); // staging dir, only if empty
     } catch (e: any) {
