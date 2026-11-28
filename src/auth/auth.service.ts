@@ -18,8 +18,8 @@ export class AuthService implements OnApplicationBootstrap {
 
   /** Long-lived per-device token; only its hash is stored. */
   async issueToken(userId: string, device: unknown, kind: 'device' | 'mcp' = 'device') {
-    const token = randomBytes(32).toString('base64url');
-    await this.db.token.create({ data: { hash: sha(token), userId, device: String(device || 'Unknown device').slice(0, 80), kind, lastSeen: new Date() } });
+    const token = randomBytes(32).toString('base64url'), now = new Date(); // same instant: "never used" is lastSeen === createdAt
+    await this.db.token.create({ data: { hash: sha(token), userId, device: String(device || 'Unknown device').slice(0, 80), kind, lastSeen: now, createdAt: now } });
     return token;
   }
 
