@@ -705,3 +705,53 @@ pages.audit = async () => {
       <td style="font-weight:500">${esc(i.actor)}</td><td>${esc(say(i.action))}<div class="sub">${esc(i.action)}</div></td><td class="n" style="font-size:12px;color:var(--dim)">${esc(i.target || '')}</td><td class="n" style="font-size:12px;color:var(--dim)">${esc(i.ip || '')}</td></tr>`).join('')}</table></div>`
     : '<p class="dim">Nothing recorded yet.</p>'}`;
 };
+
+/* ---------- Project overview and client page ---------- */
+const PIPE = ['planning', 'shooting', 'editing', 'review', 'delivered', 'archived'];
+const listProjects = pages.projects, listClients = pages.clients;
+pages.projects = () => (sub ? projectPage(sub) : listProjects());
+pages.clients = () => (sub ? clientPage(sub) : listClients());
+
+async function projectPage(id) {
+  const p = data.projects.find((x) => x.id === id);
+  if (!p) return '<a class="back" href="#/projects">‹ Projects</a><p class="dim">This project is gone, or you can\'t see it.</p>';
+  const today = new Date().toISOString().slice(0, 10);
+  const [dels, tasks, days, feed] = await Promise.all([api('/api/deliveries?projectId=' + id), api('/api/tasks?projectId=' + id),
+    api(`/api/schedule?projectId=${id}&from=${today}`), api('/api/activity?limit=8&projectId=' + id)]);
+  const c = data.clients.find((x) => x.id === p.clientId), team = data.teams.find((t) => t.id === p.teamId), edit = canManage(p.teamId);
+  const shoots = data.shoots.filter((s) => s.projectId === id).sort((a, b) => b.startAt.localeCompare(a.startAt));
+  const open = tasks.filter((t) => t.status !== 'done');
+  return `<a class="back" href="#/projects">‹ Projects</a>
+    <div class="bar"><div style="flex:1;min-width:0"><p class="dim" style="margin:0 0 4px">${c ? `<a href="#/clients/${esc(c.id)}">${esc(c.name)}</a>, ` : ''}team ${esc(team?.name || '')}</p><h1>${esc(p.name)}</h1></div>
+      ${edit ? `<button class="btn" data-project="${esc(p.id)}">Edit</button>` : ''}${editableProjects().some((x) => x.id === id) ? `<button class="btn primary" data-newdelivery="" data-preproject="${esc(id)}">New delivery</button>` : ''}</div>
+    <span class="seg" role="group" aria-label="Status" style="margin-bottom:24px">${PIPE.map((st) => `<button ${edit ? `data-setstatus="${st}"` : 'disabled'} aria-pressed="${st === p.status}">${cap(st)}</button>`).join('')}</span>
+    <div class="stat"><div><b>${shoots.length}</b><span>shoots</span></div><div><b>${bytes(p.size)}</b><span>footage</span></div>
+      <div><b>${dels.filter((d) => d.status !== 'approved').length}</b><span>open deliveries</span></div><div><b>${open.length}</b><span>open tasks</span></div>${p.dueOn ? `<div><b class="n">${day(p.dueOn)}</b><span>due</span></div>` : ''}</div>
+    <div class="shoot"><section>
+      <h2 class="month">Deliveries<span class="n">${dels.length}</span></h2>${dels.length ? `<div class="rows">${dels.map((d) => `<div><span class="grow"><a href="#/deliveries/${esc(d.id)}" style="font-weight:600;text-decoration:none">${esc(d.title)}</a><span class="sub n">Version ${d.versions[d.versions.length - 1].number}${d.sentAt ? ', sent ' + day(d.sentAt) : ', not sent'}</span></span>${statusText(d)}</div>`).join('')}</div>` : '<p class="dim">No deliveries yet.</p>'}
+      <h2 class="month">Shoots<span class="n">${shoots.length}</span></h2>${shoots.length ? `<div class="cards">${shoots.map((s) => `<a class="card" href="#/shoots/${esc(s.id)}">${frame(poster(s.id), `<span class="len n">${len(s.runtime)}</span>`)}<span><b>${esc(s.name)}</b><span class="sub n">${day(s.startAt)}, ${s.assetCount} clips</span></span></a>`).join('')}</div>` : '<p class="dim">File shoots into this project from the Library.</p>'}
+    </section><aside>
+      ${c ? `<div class="panel"><h2>Client</h2><dl class="kv"><dt>Company</dt><dd><a href="#/clients/${esc(c.id)}">${esc(c.name)}</a></dd>${c.contact ? `<dt>Contact</dt><dd>${esc(c.contact)}</dd>` : ''}${c.email ? `<dt>Email</dt><dd><a href="mailto:${esc(c.email)}">${esc(c.email)}</a></dd>` : ''}${c.phone ? `<dt>Phone</dt><dd class="n">${esc(c.phone)}</dd>` : ''}</dl></div>` : ''}
+      <div class="panel"><h2>Crew</h2>${(team?.members || []).map((m) => `<div style="display:flex;align-items:center;gap:10px"><span class="ini">${initials(m.name)}</span><span style="flex:1">${esc(m.name)}</span><span class="dim" style="font-size:13px">${cap(m.role)}</span></div>`).join('') || '<p class="dim" style="margin:0">Nobody on this team yet.</p>'}</div>
+      <div class="panel"><h2>Coming up</h2>${days.length || open.length ? [...days.slice(0, 3).map((d) => `<a href="#/schedule/${esc(d.id)}" style="text-decoration:none"><b>${esc(d.title)}</b><span class="sub n" style="display:block">${day(d.date)}${d.callTime ? ', call ' + esc(d.callTime) : ''}</span></a>`),
+        ...open.filter((t) => t.dueOn).sort((a, b) => a.dueOn.localeCompare(b.dueOn)).slice(0, 3).map((t) => `<a href="#/board?project=${esc(id)}" style="text-decoration:none"><b>${esc(t.title)}</b><span class="sub n" style="display:block">Task, due ${day(t.dueOn)}</span></a>`)].join('') : '<p class="dim" style="margin:0">Nothing planned.</p>'}</div>
+      <div class="panel"><h2>Recent activity</h2>${feed.items.length ? `<div class="feed">${feed.items.map((i) => `<a href="${esc(i.link)}"><time class="n">${day(i.createdAt).replace(/ \d{4}$/, '')}</time><span style="font-size:13px">${esc(i.text)}</span></a>`).join('')}</div>` : '<p class="dim" style="margin:0">Nothing yet.</p>'}</div>
+    </aside></div>`;
+}
+
+function clientPage(id) {
+  const c = data.clients.find((x) => x.id === id);
+  if (!c) return '<a class="back" href="#/clients">‹ Clients</a><p class="dim">This client is gone, or you can\'t see it.</p>';
+  const projects = data.projects.filter((p) => p.clientId === id), edit = c.teamId ? canManage(c.teamId) : isAdmin();
+  return `<a class="back" href="#/clients">‹ Clients</a><div class="bar"><h1>${esc(c.name)}</h1>${edit ? `<button class="btn" data-client="${esc(c.id)}">Edit</button>` : ''}</div>
+    <div class="shoot"><section><h2 class="month">Projects<span class="n">${projects.length}</span></h2>
+      ${projects.length ? `<div class="wrap"><table><tr><th>Project</th><th>Status</th><th>Due</th><th class="r">Shoots</th><th class="r">Footage</th></tr>${projects.map((p) => `<tr><td style="font-weight:600"><a href="#/projects/${esc(p.id)}" style="text-decoration:none">${esc(p.name)}</a></td><td>${cap(p.status)}</td><td class="n">${day(p.dueOn)}</td><td class="n r">${p.shootCount}</td><td class="n r">${bytes(p.size)}</td></tr>`).join('')}</table></div>` : '<p class="dim">No projects for this client yet.</p>'}
+    </section><aside><div class="panel"><h2>Contact</h2><dl class="kv">${c.contact ? `<dt>Name</dt><dd>${esc(c.contact)}</dd>` : ''}${c.email ? `<dt>Email</dt><dd><a href="mailto:${esc(c.email)}">${esc(c.email)}</a></dd>` : ''}${c.phone ? `<dt>Phone</dt><dd class="n">${esc(c.phone)}</dd>` : ''}<dt>Team</dt><dd>${c.teamId ? name('teams', c.teamId) : 'All teams'}</dd></dl></div>
+      <div class="panel"><h2>Internal notes</h2><p class="dim" style="margin:0;font-size:12px">Only your team sees these.</p><p style="margin:0;white-space:pre-line">${c.notes ? esc(c.notes) : '<span class="dim">None yet.</span>'}</p></div></aside></div>`;
+}
+
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.setstatus) return act(() => api('/api/projects/' + sub, { method: 'PATCH', json: { status: b.dataset.setstatus } }));
+  if (b.dataset.preproject) presetProject = b.dataset.preproject;
+}, true);

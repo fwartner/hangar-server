@@ -238,7 +238,7 @@ const pages = {
   projects() {
     return `<div class="bar"><h1>Projects</h1>${managedTeams().length ? '<button class="btn primary" id="newProject">New project</button>' : ''}</div><div class="wrap"><table>
       <tr><th>Project</th><th>Client</th><th>Team</th><th>Status</th><th>Due</th><th class="r">Shoots</th><th class="r">Size</th><th></th></tr>
-      ${data.projects.map((p) => `<tr><td style="font-weight:600"><span class="dot" style="background:${esc(p.color || '#D6D6D3')}"></span>${esc(p.name)}</td>
+      ${data.projects.map((p) => `<tr><td style="font-weight:600"><span class="dot" style="background:${esc(p.color || '#D6D6D3')}"></span><a href="#/projects/${esc(p.id)}" style="text-decoration:none">${esc(p.name)}</a></td>
         <td>${name('clients', p.clientId)}</td><td>${name('teams', p.teamId)}</td><td style="color:var(--body)">${cap(p.status)}</td>
         <td class="n" style="white-space:nowrap">${day(p.dueOn)}</td><td class="n r">${p.shootCount}</td><td class="n r" style="white-space:nowrap">${bytes(p.size)}</td>
         <td class="act">${canManage(p.teamId) ? `<button class="btn" data-project="${esc(p.id)}">Edit</button> <button class="btn danger" data-delproject="${esc(p.id)}">Delete</button>` : ''}</td></tr>`).join('')
@@ -249,7 +249,7 @@ const pages = {
     const canCreate = isAdmin() || managedTeams().length;
     return `<div class="bar"><h1>Clients</h1>${canCreate ? '<button class="btn primary" id="newClient">New client</button>' : ''}</div><div class="wrap"><table>
       <tr><th>Client</th><th>Contact</th><th>Email</th><th>Phone</th><th>Team</th><th class="r">Projects</th><th></th></tr>
-      ${data.clients.map((c) => `<tr><td style="font-weight:600">${esc(c.name)}</td><td>${esc(c.contact)}</td><td>${c.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : ''}</td>
+      ${data.clients.map((c) => `<tr><td style="font-weight:600"><a href="#/clients/${esc(c.id)}" style="text-decoration:none">${esc(c.name)}</a></td><td>${esc(c.contact)}</td><td>${c.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : ''}</td>
         <td class="n" style="white-space:nowrap">${esc(c.phone)}</td><td>${c.teamId ? name('teams', c.teamId) : '<span class="dim">All teams</span>'}</td>
         <td class="n r">${data.projects.filter((p) => p.clientId === c.id).length}</td>
         <td class="act">${(c.teamId ? canManage(c.teamId) : isAdmin()) ? `<button class="btn" data-client="${esc(c.id)}">Edit</button> <button class="btn danger" data-delclient="${esc(c.id)}">Delete</button>` : ''}</td></tr>`).join('')
