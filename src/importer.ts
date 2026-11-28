@@ -41,7 +41,7 @@ export async function sidecarsOf(path: string) {
   }).map((n) => join(dir, n));
 }
 
-async function uniquePath(base: string) {
+export async function uniquePath(base: string) {
   if (!existsSync(base)) return base;
   const ext = extname(base), stem = base.slice(0, -ext.length);
   for (let i = 2; ; i++) if (!existsSync(`${stem}_${i}${ext}`)) return `${stem}_${i}${ext}`;

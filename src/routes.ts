@@ -6,6 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { type Db, newId, now, nextSeq, onChange, getShoot, getAsset, assetsOfShoot, touchShoot, currentSeq } from './db.ts';
 import { sync, shootRow, requireSeeShoot, requireEditShoot, requireTeam, accessChanged, isAdmin, shootScope } from './access.ts';
 import { orgRoutes } from './org.ts';
+import { trashRoutes } from './trash.ts';
 import { router, body, sendFile, json, HttpError, type Req } from './http.ts';
 import { requireUser, hashPassword } from './auth.ts';
 import { enqueue, posterPath, proxyPath } from './importer.ts';
@@ -23,6 +24,7 @@ export function routes(db: Db, cfg: Config) {
 
   r.get('/api/health', () => ({ ok: true, needsSetup: false, version: VERSION }));
   orgRoutes(r, db);
+  trashRoutes(r, db, cfg);
 
   // --- sync
   r.get('/api/sync', (req) => sync(db, auth(req), Math.max(0, Number(req.query.get('since')) || 0)));
