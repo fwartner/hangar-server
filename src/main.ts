@@ -1,28 +1,22 @@
-import { createServer } from 'node:http';
+import 'reflect-metadata';
+import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { mkdir } from 'node:fs/promises';
-import { config } from './config.ts';
-import { openDb } from './db.ts';
-import { ensureAdmin } from './auth.ts';
-import { routes } from './routes.ts';
-import { worker, scanIngest } from './importer.ts';
-import { sweepTrash } from './trash.ts';
+import { AppModule } from './app.module';
+import { bodies } from './common/errors.filter';
+import { config } from './config';
 
-for (const d of [config.data, config.library, config.cache, config.ingest, config.uploads, config.staging]) await mkdir(d, { recursive: true });
+async function main() {
+  if (!config.databaseUrl) throw new Error('DATABASE_URL is required, e.g. postgresql://hangar:secret@postgres:5432/hangar');
+  for (const d of [config.data, config.library, config.cache, config.ingest, config.uploads, config.staging]) await mkdir(d, { recursive: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false, logger: ['error', 'warn'] });
+  app.disable('x-powered-by');
+  app.set('etag', false); // sync responses must never come back as 304
+  app.use(bodies);
+  app.enableShutdownHooks();
+  await app.listen(config.port);
+  app.getHttpServer().requestTimeout = 0; // large uploads and downloads must not time out
+  console.log(`Hangar listening on :${config.port}`);
+}
 
-const db = openDb(config.db);
-ensureAdmin(db, config);
-const app = routes(db, config);
-const server = createServer((req, res) => void app.handle(req, res));
-server.requestTimeout = 0; // large uploads and downloads must not time out
-server.listen(config.port, () => console.log(`Hangar listening on :${config.port}`));
-
-const stop = new AbortController();
-worker(db, config, stop.signal);
-const scan = setInterval(() => scanIngest(db, config).catch((e) => console.error('ingest scan', e)), 5000);
-const sweep = setInterval(() => sweepTrash(db, config).catch((e) => console.error('trash sweep', e)), 3600_000);
-
-for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => {
-  stop.abort(); clearInterval(scan); clearInterval(sweep);
-  server.close(() => { db.close(); process.exit(0); });
-  setTimeout(() => process.exit(0), 3000).unref();
-});
+main().catch((e) => { console.error(e); process.exit(1); });

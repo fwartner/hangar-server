@@ -1,0 +1,32 @@
+import { Injectable, type OnApplicationBootstrap } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
+import { DbService } from '../prisma/db.service';
+import type { Role, User } from '../permissions/permissions.service';
+import { config } from '../config';
+import { sha } from './passwords';
+import { ensureAdmin } from './ensure-admin';
+
+type UserRow = { id: string; name: string; email: string; role: string; mustChange: boolean };
+export const userJson = (u: UserRow) => ({ id: u.id, name: u.name, email: u.email, role: u.role as Role, mustChangePassword: u.mustChange });
+
+@Injectable()
+export class AuthService implements OnApplicationBootstrap {
+  constructor(private readonly db: DbService) {}
+
+  onApplicationBootstrap() { return ensureAdmin(this.db, config); }
+
+  /** Long-lived per-device token; only its hash is stored. */
+  async issueToken(userId: string, device: unknown) {
+    const token = randomBytes(32).toString('base64url');
+    await this.db.token.create({ data: { hash: sha(token), userId, device: String(device || 'Unknown device').slice(0, 80), lastSeen: new Date() } });
+    return token;
+  }
+
+  async userFromToken(token: string | undefined): Promise<User | null> {
+    if (!token) return null;
+    const t = await this.db.token.findUnique({ where: { hash: sha(token) }, include: { user: true } });
+    if (!t || !t.user.active) return null;
+    await this.db.token.update({ where: { id: t.id }, data: { lastSeen: new Date() } });
+    return { ...userJson(t.user), tokenId: t.id };
+  }
+}

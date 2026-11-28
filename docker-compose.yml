@@ -1,13 +1,32 @@
 services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: hangar
+      POSTGRES_DB: hangar
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hangar -d hangar"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
   hangar:
     # Prebuilt image from GitHub Actions (amd64 + arm64). `docker compose build` still builds from source.
     image: ghcr.io/fwartner/hangar-server:${HANGAR_VERSION:-latest}
     build: .
     pull_policy: missing
     restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
     ports:
       - "8080:8080"
     environment:
+      DATABASE_URL: postgresql://hangar:${POSTGRES_PASSWORD}@postgres:5432/hangar
       # Address the apps and share links use from outside, e.g. your Tailscale name.
       HANGAR_PUBLIC_URL: ${HANGAR_PUBLIC_URL:-http://localhost:8080}
       HANGAR_SHOOT_GAP_HOURS: ${HANGAR_SHOOT_GAP_HOURS:-3}
@@ -21,4 +40,4 @@ services:
       - ${HANGAR_LIBRARY:-./data/library}:/library   # organized originals
       - ${HANGAR_INGEST:-./data/ingest}:/ingest      # drop card dumps here
       - ${HANGAR_CACHE:-./data/cache}:/cache         # posters + proxies (safe to delete)
-      - ./data/db:/data                              # database
+      - ./data/db:/data                              # upload staging, initial-admin.txt (and the old hangar.db)
