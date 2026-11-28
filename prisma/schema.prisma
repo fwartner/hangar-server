@@ -356,3 +356,26 @@ model DeliveryNote {
   @@index([versionId])
   @@map("delivery_notes")
 }
+
+/// A to-do on a project's board, optionally about a shoot or a clip (e.g. made from a comment).
+model Task {
+  id          String   @id @default(uuid(7))
+  projectId   String   @map("project_id")
+  title       String
+  notes       String   @default("")
+  /// todo, doing, review, done
+  status      String   @default("todo")
+  /// Order within a column (fractional, so moving one card writes one row).
+  position    Float    @default(0)
+  assigneeId  String?  @map("assignee_id")
+  dueOn       String?  @map("due_on")
+  shootId     String?  @map("shoot_id")
+  assetId     String?  @map("asset_id")
+  timecode    Float?
+  createdById String?  @map("created_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([projectId])
+  @@map("tasks")
+}

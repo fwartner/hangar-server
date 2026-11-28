@@ -328,7 +328,7 @@ async function render() {
   }
   if (!me) { try { await load(); } catch { return; } }
   if (me.user.mustChangePassword) page = 'account';
-  const tabs = ['shoots', 'projects', 'deliveries', 'clients', 'teams', 'activity', ...(isAdmin() ? ['users'] : []), 'trash', 'account', 'server', ...(isAdmin() ? ['settings'] : [])];
+  const tabs = ['shoots', 'projects', 'board', 'deliveries', 'clients', 'teams', 'activity', ...(isAdmin() ? ['users'] : []), 'trash', 'account', 'server', ...(isAdmin() ? ['settings'] : [])];
   if (page === 'people') page = 'users';
   if (!tabs.includes(page) && page !== 'search') page = 'shoots';
   const LABELS = { users: 'People', activity: 'Activity' + (unread ? ` <span class="badge n">${unread}</span>` : '') };

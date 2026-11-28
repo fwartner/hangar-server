@@ -72,6 +72,14 @@ export class ActivityRecorder {
   @OnEvent(Events.projectCreated)
   created(e: { projectId: string; userId: string }) { this.save({ kind: 'project.created', actorId: e.userId, projectId: e.projectId }); }
 
+  @OnEvent(Events.taskChanged)
+  async taskChanged(e: { taskId: string; projectId: string; userId: string; change: string; assigneeId?: string | null }) {
+    const t = await this.db.task.findUnique({ where: { id: e.taskId } }).catch(() => null);
+    const a = e.assigneeId ? await this.db.user.findUnique({ where: { id: e.assigneeId }, select: { name: true } }).catch(() => null) : null;
+    this.save({ kind: 'task.' + e.change, actorId: e.userId, projectId: e.projectId, shootId: t?.shootId, assetId: t?.assetId,
+      data: { title: t?.title ?? '', assignee: a?.name ?? null } });
+  }
+
   @OnEvent(Events.deliverySent)
   async deliverySent(e: { deliveryId: string; projectId: string; userId: string; version: number }) {
     const d = await this.db.delivery.findUnique({ where: { id: e.deliveryId } }).catch(() => null);
@@ -136,12 +144,15 @@ export class ActivityController {
         'comment.created': `${who} commented on ${clip}: “${d.excerpt ?? ''}”`,
         'comment.resolved': `${who} resolved a comment on ${clip}`,
         'project.created': `${who} created ${project}`,
+        'task.created': d.assignee ? `${who} added “${d.title}” for ${d.assignee}` : `${who} added the task “${d.title}”`,
+        'task.assigned': `${who} gave “${d.title}” to ${d.assignee ?? 'someone'}`,
+        'task.done': `${who} finished “${d.title}”`,
         'delivery.sent': `${who} sent ${d.title} (version ${d.version}) to the client`,
         'delivery.note': `${d.name} left a note on ${d.title}`,
         'delivery.decision': d.decision === 'approved' ? `${d.name} approved ${d.title}` : `${d.name} asked for changes on ${d.title}`,
         'project.status': `${who} set ${project} to ${String(d.to ?? '').replace(/^\w/, (c) => c.toUpperCase())}`,
       }[i.kind] ?? `${who} did something`;
-      const link = i.kind === 'user.invited' ? '#/people' : i.kind === 'trash.deleted' ? '#/trash' : i.kind.startsWith('delivery.') ? `#/deliveries/${d.deliveryId}`
+      const link = i.kind === 'user.invited' ? '#/people' : i.kind === 'trash.deleted' ? '#/trash' : i.kind.startsWith('delivery.') ? `#/deliveries/${d.deliveryId}` : i.kind.startsWith('task.') ? `#/board?project=${i.projectId}`
         : i.shootId ? `#/shoots/${i.shootId}${i.assetId ? `?clip=${i.assetId}${d.timecode != null ? `&t=${d.timecode}` : ''}` : ''}`
         : i.projectId ? `#/projects/${i.projectId}` : '#/';
       return { id: i.id, kind: i.kind, actor: i.actorId ? { id: i.actorId, name: who } : null, text, link, createdAt: i.createdAt.toISOString(),

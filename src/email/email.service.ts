@@ -8,7 +8,7 @@ import { type Brand, type Content, renderHtml, renderText } from './layout';
 import { type Mail, sendPostmark, sendSmtp } from './mailer';
 
 type Tpl = { subject: string; heading: string; paragraphs: string[]; button?: [label: string, urlVar: string]; footnote?: string };
-const T: Record<'en' | 'de', Record<'test' | 'invite' | 'share' | 'deleted' | 'failed' | 'mention' | 'delivery' | 'decision', Tpl>> = {
+const T: Record<'en' | 'de', Record<'test' | 'invite' | 'share' | 'deleted' | 'failed' | 'mention' | 'delivery' | 'decision' | 'task', Tpl>> = {
   en: {
     test: { subject: 'Test email from {name}', heading: 'Email works', paragraphs: ['This is a test from {name}. It was sent with {providerLabel} to {to}.', 'Invitations, share links and alerts will arrive like this.'] },
     invite: { subject: 'You have been invited to {name}', heading: 'Welcome to {name}', paragraphs: ['An account was created for you ({to}).', 'Your admin gives you a temporary password. After the first sign-in you choose your own.'], button: ['Sign in', 'url'] },
@@ -17,6 +17,7 @@ const T: Record<'en' | 'de', Record<'test' | 'invite' | 'share' | 'deleted' | 'f
     failed: { subject: 'Import failed: {file}', heading: 'An import failed', paragraphs: ['Hangar could not import {file}.', '{error}'], button: ['Open server page', 'url'], footnote: 'You get this because you are an admin.' },
     delivery: { subject: '{title} is ready for your review', heading: '{title}', paragraphs: ['{message}', 'Watch it, leave notes at the exact moment, and approve or ask for changes on the page.'], button: ['Watch and review', 'link'], footnote: 'Sent by {name}.' },
     decision: { subject: '{who} {verb} {title}', heading: '{who} {verb} version {version}', paragraphs: ['{title}', '{note}'], button: ['Open the delivery', 'url'], footnote: 'You get this because you created this delivery.' },
+    task: { subject: 'New task: {title}', heading: '{who} gave you a task', paragraphs: ['{title}', '{project}{due}'], button: ['Open the board', 'url'], footnote: 'You get this because a task in Hangar is assigned to you.' },
     mention: { subject: '{who} mentioned you on {clip}', heading: '{who} mentioned you', paragraphs: ['On {clip} in "{shoot}"{at}:', '{body}'], button: ['Open the clip', 'link'], footnote: 'You get this because someone mentioned you in Hangar.' },
   },
   de: {
@@ -27,6 +28,7 @@ const T: Record<'en' | 'de', Record<'test' | 'invite' | 'share' | 'deleted' | 'f
     failed: { subject: 'Import fehlgeschlagen: {file}', heading: 'Ein Import ist fehlgeschlagen', paragraphs: ['Hangar konnte {file} nicht importieren.', '{error}'], button: ['Server-Seite öffnen', 'url'], footnote: 'Du bekommst diese E-Mail, weil du Admin bist.' },
     delivery: { subject: '{title} ist bereit zur Abnahme', heading: '{title}', paragraphs: ['{message}', 'Schau es dir an, hinterlasse Notizen an der genauen Stelle und gib frei oder wünsche Änderungen.'], button: ['Ansehen und prüfen', 'link'], footnote: 'Gesendet von {name}.' },
     decision: { subject: '{who} {verb} {title}', heading: '{who} {verb} Version {version}', paragraphs: ['{title}', '{note}'], button: ['Lieferung öffnen', 'url'], footnote: 'Du bekommst diese E-Mail, weil du diese Lieferung angelegt hast.' },
+    task: { subject: 'Neue Aufgabe: {title}', heading: '{who} hat dir eine Aufgabe gegeben', paragraphs: ['{title}', '{project}{due}'], button: ['Board öffnen', 'url'], footnote: 'Du bekommst diese E-Mail, weil dir in Hangar eine Aufgabe zugewiesen wurde.' },
     mention: { subject: '{who} hat dich bei {clip} erwähnt', heading: '{who} hat dich erwähnt', paragraphs: ['Bei {clip} in „{shoot}“{at}:', '{body}'], button: ['Clip öffnen', 'link'], footnote: 'Du bekommst diese E-Mail, weil dich jemand in Hangar erwähnt hat.' },
   },
 };
@@ -66,7 +68,7 @@ export class EmailService {
     else await sendSmtp({ host: s.get('email.smtpHost'), port: s.get('email.smtpPort'), user: s.get('email.smtpUser'), password: s.get('email.smtpPassword') }, from, mail);
   }
 
-  notify(kind: 'share.created' | 'trash.deleted' | 'import.failed' | 'comment.mention') {
+  notify(kind: 'share.created' | 'trash.deleted' | 'import.failed' | 'comment.mention' | 'task.assigned') {
     return this.configured() && (this.settings.get('email.notifications') as string[]).includes(kind);
   }
   private async admins() { return this.db.user.findMany({ where: { role: 'admin', active: true }, select: { email: true } }); }
@@ -132,6 +134,19 @@ export class EmailService {
       const verb = e.decision === 'approved' ? (de ? 'hat freigegeben:' : 'approved') : (de ? 'wünscht Änderungen an' : 'asked for changes on');
       await this.send(creator.email, 'decision', { who: e.name, verb, title: d.title, note: e.note,
         version: String(d.versions.find((v) => v.id === e.versionId)?.number ?? ''), url: `${this.settings.get('workspace.publicUrl')}/admin#/deliveries/${d.id}` });
+    })());
+  }
+
+  @OnEvent(Events.taskChanged)
+  taskAssigned(e: { taskId: string; userId: string; assigneeId?: string | null; change: string }) {
+    if (!e.assigneeId || e.assigneeId === e.userId || e.change === 'done' || !this.notify('task.assigned')) return;
+    this.quietly((async () => {
+      const [t, who, to] = await Promise.all([this.db.task.findUnique({ where: { id: e.taskId } }), this.db.user.findUnique({ where: { id: e.userId } }),
+        this.db.user.findUnique({ where: { id: e.assigneeId! } })]);
+      if (!t || !to?.active) return;
+      const p = await this.db.project.findUnique({ where: { id: t.projectId } });
+      await this.send(to.email, 'task', { who: who?.name ?? 'Someone', title: t.title, project: p?.name ?? '', due: t.dueOn ? `, due ${t.dueOn}` : '',
+        url: `${this.settings.get('workspace.publicUrl')}/admin#/board?project=${t.projectId}` });
     })());
   }
 

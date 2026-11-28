@@ -31,7 +31,7 @@ const list = <const T extends string>(group: Group, label: string, description: 
 
 const URL_RE = /^https?:\/\/[^\s/]+(\/\S*)?$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-export const NOTIFICATION_KINDS = ['share.created', 'trash.deleted', 'import.failed', 'comment.mention'] as const;
+export const NOTIFICATION_KINDS = ['share.created', 'trash.deleted', 'import.failed', 'comment.mention', 'task.assigned'] as const;
 
 export const REGISTRY = {
   'workspace.name': string('workspace', 'Workspace name', 'Shown in the apps, the web admin, share pages and emails.', 'Hangar', { max: 80 }),
@@ -86,11 +86,12 @@ export const REGISTRY = {
     { env: 'HANGAR_EMAIL_FROM', max: 200, pattern: EMAIL_RE, patternHint: 'an email address' }),
   'email.senderName': string('email', 'Sender name', 'Name shown as the sender. Empty = workspace name.', '', { max: 80 }),
   'email.notifications': list('email', 'Notifications', 'Who gets an email when something happens.',
-    NOTIFICATION_KINDS, ['trash.deleted', 'import.failed', 'comment.mention'], { labels: {
+    NOTIFICATION_KINDS, ['trash.deleted', 'import.failed', 'comment.mention', 'task.assigned'], { labels: {
       'share.created': 'A share link is created (the creator gets the link)',
       'trash.deleted': 'Footage moves to the Trash (admins)',
       'import.failed': 'An import fails (admins)',
-      'comment.mention': 'Someone mentions you in a comment' } }),
+      'comment.mention': 'Someone mentions you in a comment',
+      'task.assigned': 'A task is assigned to you' } }),
 
   'integrations.mcpEnabled': bool('integrations', 'MCP server', 'Let AI assistants find shoots, rate clips, file shoots and create share links at /mcp, signed in with a Hangar token.', false, { env: 'HANGAR_MCP' }),
 
