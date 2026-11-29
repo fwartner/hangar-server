@@ -23,6 +23,8 @@ export class ErrorsFilter implements ExceptionFilter {
 
 const json = express.json({ limit: '1mb', type: () => true });
 const form = express.urlencoded({ limit: '1mb', extended: false });
+/** Viewing LUTs arrive as .cube text (a 33-point cube is about 1 MB; 65 points about 9 MB). */
+const cube = express.text({ limit: '12mb', type: () => true });
 
 /**
  * Bodies: form posts (share passwords) or JSON whatever the content-type, `{}` when empty. Upload chunks
@@ -30,7 +32,8 @@ const form = express.urlencoded({ limit: '1mb', extended: false });
  */
 export function bodies(req: Request, res: Response, next: NextFunction) {
   if (req.method === 'PATCH' && req.path.startsWith('/api/uploads/')) return next();
-  const parser = (req.headers['content-type'] ?? '').includes('application/x-www-form-urlencoded') ? form : json;
+  const parser = req.method === 'PUT' && req.path.startsWith('/api/luts/') ? cube :
+    (req.headers['content-type'] ?? '').includes('application/x-www-form-urlencoded') ? form : json;
   parser(req, res, (err?: any) => {
     if (err) {
       const status = err.type === 'entity.too.large' ? 413 : err.status ?? 400;

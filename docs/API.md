@@ -217,6 +217,18 @@ The apps (the Mac) find what is said and seen in clips and store it here; search
 
 Search results' clips carry `moments: [{ t, kind: "speech" | "picture", text }]`: where the search words were said or seen (at most 5).
 
+## Viewing LUTs
+
+Log footage (S-Log3, D-Log M, HLG …) looks flat. Admins upload a 3D `.cube` LUT per colour profile; the apps' players
+show clips of that profile through it (a toggle). The profile key is the clips' `colorProfile`, exactly.
+
+| | |
+| --- | --- |
+| `GET /api/luts` | `[{ profile, name, size, updatedAt }]` (anyone signed in) |
+| `GET /api/luts/:profile` | The `.cube` text |
+| `PUT /api/luts/:profile?name=FX3-709.cube` | Admins. Body: the `.cube` file as text (up to 12 MB). Checked: 3D, size 2–65, domain 0–1, size³ rows → `{ profile, name, size }`; `400` with the reason otherwise |
+| `DELETE /api/luts/:profile` | Admins → `204` |
+
 ## Comments
 
 Frame-accurate team comments on clips (clients never see them).
