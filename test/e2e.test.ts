@@ -5,7 +5,7 @@ import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, writeFileSync, readFileSync, existsSync, copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { freshDatabase } from './pg.ts';
 
@@ -713,4 +713,20 @@ test('live review: one leads, others follow over SSE, a second leader is refused
   assert.equal(await next(), null, 'followers hear the end');
   ctl.abort();
   assert.equal((await (await api('/api/presence/live?shootId=' + shoot.id)).json()).live, null);
+});
+
+test('a finished upload with a checksum is verified, a wrong checksum is refused', async () => {
+  token = admin;
+  const data = Buffer.from('hangar checksum test '.repeat(100));
+  const hash = createHash('sha256').update(data).digest('hex');
+  const send = async (sum: string) => {
+    const { id } = await (await api('/api/uploads', { method: 'POST', json: { name: 'checksum.txt', size: data.length } })).json();
+    return api(`/api/uploads/${id}`, { method: 'PATCH', body: data,
+      headers: { 'upload-offset': '0', 'content-type': 'application/offset+octet-stream', 'upload-sha256': sum } });
+  };
+  const bad = await send('0'.repeat(64));
+  assert.equal(bad.status, 422);
+  const good = await send(hash);
+  assert.equal(good.status, 204);
+  assert.equal(good.headers.get('upload-sha256'), hash);
 });

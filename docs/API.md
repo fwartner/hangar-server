@@ -156,6 +156,8 @@ share links come back when it is restored.
    Send the whole remainder in one request (works with background `URLSession` upload tasks) or in chunks.
 3. `HEAD /api/uploads/:id` → header `Upload-Offset` (resume point after a lost connection).
 4. When `offset == size` the file is queued for import; it shows up through sync.
+   Optional end-to-end check: send `Upload-Sha256: <hex>` (the whole file's SHA-256) with the PATCH that completes the file.
+   A match answers with the same `Upload-Sha256` header; a mismatch answers `422`, discards the upload, and the client starts over.
 
 Files dropped into the server's `/ingest` folder are imported the same way.
 
