@@ -746,3 +746,32 @@ test('review notes at a moment come into Resolve as markers; resolved ones and c
   assert.doesNotMatch(await (await api(url + '&comments=0')).text(), /Hold this shot longer/);
 });
 
+test('speech and picture index: pending list, store, search finds where it was said or seen, rights', async () => {
+  token = admin;
+  const all = await (await api('/api/sync?since=0')).json();
+  const clip = all.assets.find((a: any) => a.hasProxy);
+  assert.ok(clip, 'a clip with a proxy');
+  const before = await (await api('/api/analysis/pending?engine=apple-1')).json();
+  assert.ok(before.clips.some((c: any) => c.id === clip.id) && before.left >= 1);
+  assert.equal((await api(`/api/assets/${clip.id}/analysis`, { method: 'PUT', json: { transcript: [] } })).status, 400, 'engine required');
+  const put = await api(`/api/assets/${clip.id}/analysis`, { method: 'PUT', json: { engine: 'apple-1',
+    transcript: [{ t: 3.2, end: 5, text: 'Ja, ich will' }, { t: 'x', text: 'broken' }, { t: 9, end: 11, text: '' }],
+    labels: [{ t: 0, end: 6, label: 'waterfall' }, { t: 6, end: 8, label: 'sky' }] } });
+  assert.deepEqual(await put.json(), { engine: 'apple-1', transcript: 1, labels: 2 }, 'broken entries are dropped');
+  const stored = await (await api(`/api/assets/${clip.id}/analysis`)).json();
+  assert.equal(stored.transcript[0].text, 'Ja, ich will');
+  const after = await (await api('/api/analysis/pending?engine=apple-1')).json();
+  assert.ok(!after.clips.some((c: any) => c.id === clip.id), 'indexed clips leave the list');
+  assert.ok((await (await api('/api/analysis/pending?engine=apple-2')).json()).clips.some((c: any) => c.id === clip.id), 'a newer engine indexes again');
+
+  const spoken = await (await api('/api/search?q=will')).json();
+  const hit = spoken.clips.find((c: any) => c.id === clip.id);
+  assert.deepEqual(hit?.moments, [{ t: 3.2, kind: 'speech', text: 'Ja, ich will' }]);
+  const seen = await (await api('/api/search?q=waterf')).json();
+  assert.deepEqual(seen.clips.find((c: any) => c.id === clip.id)?.moments, [{ t: 0, kind: 'picture', text: 'waterfall' }]);
+
+  token = (await login('freelancer@example.com', freelancerPw)).token;
+  const refused = await api(`/api/assets/${clip.id}/analysis`, { method: 'PUT', json: { engine: 'x', transcript: [] } });
+  assert.ok([403, 404].includes(refused.status), `someone without edit rights cannot index (${refused.status})`);
+  token = admin;
+});
