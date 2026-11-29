@@ -201,9 +201,21 @@ Example for Claude Code: `claude mcp add --transport http hangar https://hangar.
 
 ## Search
 
-`GET /api/search?q=&projectId=&cameraModel=&from=&to=&rating=&limit=50` → `{ shoots: [Shoot & { matched }], clips: [Asset & { shootName }] }`.
+`GET /api/search?q=&projectId=&cameraModel=&from=&to=&rating=&limit=50` → `{ shoots: [Shoot & { matched }], clips: [Asset & { shootName, moments }] }`.
 Full-text, prefix matching ("alst" finds "Alster"), over shoot name, place, tags and notes, and clip file name, camera, codec,
 tags, notes and comment text. Best match first; only what the user can see. `projectId=inbox` = shoots without a project.
+
+### Speech and picture index
+
+The apps (the Mac) find what is said and seen in clips and store it here; search then finds clips by it and says where.
+
+| | |
+| --- | --- |
+| `GET /api/analysis/pending?engine=&limit=20` | Clips with a proxy and no index from `engine`, that the caller may edit, newest first: `{ clips: [{ id, fileName, duration }], left }` |
+| `PUT /api/assets/:id/analysis` `{ engine, transcript: [{ t, end, text }], labels: [{ t, end, label }] }` | Editors of the clip. Replaces the index. Times in seconds. |
+| `GET /api/assets/:id/analysis` | Anyone who can see the clip: `{ engine, transcript, labels, updatedAt }` (`engine: null` when not indexed) |
+
+Search results' clips carry `moments: [{ t, kind: "speech" | "picture", text }]`: where the search words were said or seen (at most 5).
 
 ## Comments
 

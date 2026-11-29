@@ -85,7 +85,7 @@ export function buildServer(api: Api, name: string) {
   }, async (args) => text(await api('/api/shares', { method: 'POST', json: args })));
 
   s.registerTool('search', {
-    title: 'Search footage', description: 'Full-text search over shoots and clips (names, places, tags, notes, cameras, codecs, comments) with optional filters.',
+    title: 'Search footage', description: 'Full-text search over shoots and clips (names, places, tags, notes, cameras, codecs, comments, and what is said or seen in indexed clips; clips carry moments with the time in seconds) with optional filters.',
     inputSchema: { query: z.string(), projectId: z.string().optional(), cameraModel: z.string().optional(), minRating: z.number().int().min(0).max(5).optional(),
       from: z.string().optional(), to: z.string().optional(), limit: z.number().int().min(1).max(100).default(20) },
     annotations: { readOnlyHint: true },
