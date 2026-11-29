@@ -261,6 +261,20 @@ model AssetAnalysis {
   @@map("asset_analysis")
 }
 
+/// A viewing LUT (.cube) for one colour profile ("S-Log3", "D-Log M"): the apps show that footage as Rec.709 with it.
+model Lut {
+  /// The clips' colorProfile it applies to, exactly as the importer writes it.
+  profile   String   @id
+  /// The file name it came from, for people.
+  name      String
+  /// Points per side (LUT_3D_SIZE).
+  size      Int
+  cube      String
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("luts")
+}
+
 /// Deletions clients must apply: entity = team | client | project | shoot | asset.
 model Tombstone {
   seq       Int      @id

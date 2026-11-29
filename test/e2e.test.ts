@@ -730,3 +730,22 @@ test('a finished upload with a checksum is verified, a wrong checksum is refused
   assert.equal(good.status, 204);
   assert.equal(good.headers.get('upload-sha256'), hash);
 });
+
+test('viewing LUTs: admins upload a .cube per colour profile, everyone reads it, bad files are refused', async () => {
+  token = admin;
+  const cube = 'LUT_3D_SIZE 2\n' + Array.from({ length: 8 }, (_, i) => `${i & 1} ${(i >> 1) & 1} ${(i >> 2) & 1}`).join('\n') + '\n';
+  const put = await api('/api/luts/' + encodeURIComponent('S-Log3') + '?name=FX3-709.cube', { method: 'PUT', body: cube, headers: { 'content-type': 'text/plain' } });
+  assert.deepEqual(await put.json(), { profile: 'S-Log3', name: 'FX3-709.cube', size: 2 });
+  const bad = await api('/api/luts/HLG', { method: 'PUT', body: 'LUT_3D_SIZE 2\n0 0 0\n', headers: { 'content-type': 'text/plain' } });
+  assert.equal(bad.status, 400);
+  assert.match((await bad.json()).error, /has 8 rows/);
+  token = (await login('freelancer@example.com', freelancerPw)).token;
+  assert.deepEqual((await (await api('/api/luts')).json()).map((l: any) => [l.profile, l.size]), [['S-Log3', 2]]);
+  assert.equal(await (await api('/api/luts/S-Log3')).text(), cube);
+  assert.equal((await api('/api/luts/S-Log3', { method: 'PUT', body: cube, headers: { 'content-type': 'text/plain' } })).status, 403);
+  assert.equal((await api('/api/luts/S-Log3', { method: 'DELETE' })).status, 403);
+  token = admin;
+  assert.equal((await api('/api/luts/S-Log3', { method: 'DELETE' })).status, 204);
+  assert.equal((await api('/api/luts/S-Log3')).status, 404);
+});
+

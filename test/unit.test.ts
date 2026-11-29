@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import { parseMeta, djiModel, parseSonyXml, iso6709, srtGps, frameRate } from '../dist/import/probe.js';
 import { findShoot, shootFolder, cameraFolder, safeName, km } from '../dist/import/organize.js';
 import { buildFcpxml, frameDuration } from '../dist/resolve/fcpxml.js';
+import { checkCube } from '../dist/luts/luts.module.js';
 import { cleanSegments, cleanLabels, moments } from '../dist/analysis/analysis.module.js';
 
 const mtime = new Date('2026-01-01T00:00:00Z');
@@ -199,3 +200,14 @@ test('speech and picture index: input is cleaned, moments match words earliest f
   assert.deepEqual(m.map((x) => [x.t, x.kind]), [[5, 'picture'], [9, 'speech']]);
   assert.deepEqual(moments([{ t: 1, end: 2, text: 'a' }], [], []), []);
 });
+
+test('viewing LUTs: a 3D .cube is checked before it is stored', () => {
+  const rows = (n: number) => Array.from({ length: n ** 3 }, (_, i) => `${(i % n) / (n - 1)} 0.5 1`).join('\n');
+  assert.equal(checkCube(`TITLE "x"\n# comment\nLUT_3D_SIZE 2\nDOMAIN_MIN 0 0 0\nDOMAIN_MAX 1 1 1\n${rows(2)}\n`), 2);
+  assert.throws(() => checkCube(`LUT_3D_SIZE 2\n${rows(2).split('\n').slice(1).join('\n')}`), /has 8 rows; this file has 7/);
+  assert.throws(() => checkCube('LUT_1D_SIZE 4\n0 0 0'), /1D LUT/);
+  assert.throws(() => checkCube(`LUT_3D_SIZE 2\nDOMAIN_MAX 2 2 2\n${rows(2)}`), /DOMAIN_MAX must be 1/);
+  assert.throws(() => checkCube(`LUT_3D_SIZE 2\n0 0\n`), /not three numbers/);
+  assert.throws(() => checkCube(''), /LUT_3D_SIZE is missing/);
+});
+
