@@ -175,7 +175,7 @@ Files dropped into the server's `/ingest` folder are imported the same way.
 | Method | Path | Query | Returns |
 |---|---|---|---|
 | GET | `/api/shoots/:id/manifest` | `minRating`, `media=original\|proxy` | `[{ assetId, relPath, fileName, size, sha256, url }]` (what to download, in the server's folder layout; `sha256` is null for proxies) |
-| GET | `/api/shoots/:id/fcpxml` | `preset=stacked\|chronological\|selects\|percamera`, `minRating`, `media`, `root=<absolute local folder the files were downloaded to>` | FCPXML 1.10 document Resolve can import |
+| GET | `/api/shoots/:id/fcpxml` | `preset=stacked\|chronological\|selects\|percamera`, `minRating`, `media`, `root=<absolute local folder the files were downloaded to>`, `comments=0` | FCPXML 1.10 document Resolve can import. Clip markers, the rating, and (unless `comments=0`) open team comments and client delivery notes at a moment come in as markers ("Mara: tighter here", "Client Anna: …") |
 
 Presets: `stacked` = one video track per camera roll, all synced by capture time; `chronological` = every clip on one
 track in capture order; `selects` = rated clips only, best first; `percamera` = one timeline per camera.
