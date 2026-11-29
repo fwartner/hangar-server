@@ -38,14 +38,37 @@ export class ResolveController {
       sha256: proxy ? null : a.sha256, url: `/api/assets/${a.id}/${proxy ? 'proxy.mp4' : 'original'}` })));
   }
 
+  /**
+   * Review notes at a moment become Resolve markers, so the edit starts where the feedback is: open team comments
+   * ("Mara: tighter here") and client notes from deliveries ("Client Anna: …"). Resolved comments stay out.
+   */
+  private async reviewMarkers(assetIds: string[]) {
+    const [comments, clientNotes] = await Promise.all([
+      this.db.comment.findMany({ where: { assetId: { in: assetIds }, timecode: { not: null }, resolved: false }, orderBy: { createdAt: 'asc' } }),
+      this.db.deliveryNote.findMany({ where: { assetId: { in: assetIds }, timecode: { not: null } }, orderBy: { createdAt: 'asc' } }),
+    ]);
+    const authorIds = [...new Set(comments.map((c) => c.authorId).filter((id): id is string => !!id))];
+    const names = new Map((await this.db.user.findMany({ where: { id: { in: authorIds } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
+    const out = new Map<string, { t: number; label: string }[]>();
+    const add = (assetId: string, t: number, who: string, body: string) => {
+      const label = `${who}: ${body.replace(/\s+/g, ' ').trim()}`;
+      out.set(assetId, [...(out.get(assetId) ?? []), { t, label: label.length > 200 ? label.slice(0, 199) + '…' : label }]);
+    };
+    for (const c of comments) add(c.assetId, c.timecode!, (c.authorId && names.get(c.authorId)) || 'Comment', c.body);
+    for (const n of clientNotes) add(n.assetId, n.timecode!, n.authorId ? n.authorName : `Client ${n.authorName}`, n.body);
+    return out;
+  }
+
   @Get('fcpxml')
   async fcpxml(@CurrentUser() user: User, @Param('id') id: string, @Query() q: Q, @Res() res: Response) {
     const { shoot, assets, minRating, relPath } = await this.selected(user, id, q);
     const root = q.root;
     if (typeof root !== 'string' || !root.startsWith('/')) throw fail(400, 'root must be the absolute folder the files were downloaded to');
     const preset = (PRESETS.includes(q.preset ?? '') ? q.preset : 'stacked') as Preset;
+    const notes = q.comments === '0' ? new Map<string, { t: number; label: string }[]>() : await this.reviewMarkers(assets.map((a) => a.id));
     const xml = buildFcpxml({ name: shoot.name, root, preset, minRating, clips: assets.map((a) => ({ ...a, duration: a.duration, width: a.width ?? 0,
-      height: a.height ?? 0, path: relPath(a), roll: a.camera.roll, camera: `${a.camera.make} ${a.camera.model}` })) });
+      height: a.height ?? 0, path: relPath(a), roll: a.camera.roll, camera: `${a.camera.make} ${a.camera.model}`,
+      markers: [...a.markers, ...(notes.get(a.id) ?? [])] })) });
     res.writeHead(200, { 'content-type': 'application/xml; charset=utf-8',
       'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(`${shoot.name} – ${preset}.fcpxml`)}` });
     res.end(xml);

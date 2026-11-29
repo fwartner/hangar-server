@@ -730,3 +730,19 @@ test('a finished upload with a checksum is verified, a wrong checksum is refused
   assert.equal(good.status, 204);
   assert.equal(good.headers.get('upload-sha256'), hash);
 });
+
+test('review notes at a moment come into Resolve as markers; resolved ones and comments=0 stay out', async () => {
+  token = admin;
+  const all = await (await api('/api/sync?since=0')).json();
+  const clip = all.assets.find((a: any) => !a.rejected && a.duration);
+  const post = (body: string) => api(`/api/assets/${clip.id}/comments`, { method: 'POST', json: { body, timecode: 1.5 } });
+  assert.equal((await post('Hold   this shot longer')).status, 200);
+  const done = await (await post('Old note')).json();
+  await api(`/api/comments/${done.id}`, { method: 'PATCH', json: { resolved: true } });
+  const url = `/api/shoots/${clip.shootId}/fcpxml?preset=chronological&root=%2FVolumes%2FFootage`;
+  const xml = await (await api(url)).text();
+  assert.match(xml, /<marker start="[^"]+" duration="[^"]+" value="[^":]+: Hold this shot longer"\/>/);
+  assert.doesNotMatch(xml, /Old note/);
+  assert.doesNotMatch(await (await api(url + '&comments=0')).text(), /Hold this shot longer/);
+});
+
