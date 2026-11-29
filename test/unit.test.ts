@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import { parseMeta, djiModel, parseSonyXml, iso6709, srtGps, frameRate } from '../dist/import/probe.js';
 import { findShoot, shootFolder, cameraFolder, safeName, km } from '../dist/import/organize.js';
 import { buildFcpxml, frameDuration } from '../dist/resolve/fcpxml.js';
+import { cleanSegments, cleanLabels, moments } from '../dist/analysis/analysis.module.js';
 
 const mtime = new Date('2026-01-01T00:00:00Z');
 
@@ -188,4 +189,13 @@ test('web app: the page script, app.js and tool.js compile', () => {
   for (const [name, code] of [...inline.map((c, i) => [`admin.html script ${i + 1}`, c]), ['app.js', readFileSync('src/admin/app.js', 'utf8')], ['tool.js', readFileSync('src/admin/tool.js', 'utf8')]]) {
     assert.doesNotThrow(() => new vm.Script(code, { filename: name }), name);
   }
+});
+
+test('speech and picture index: input is cleaned, moments match words earliest first', () => {
+  assert.deepEqual(cleanSegments([{ t: 1.234, end: 0.5, text: ' hi ' }, { t: -1, text: 'x' }, { t: 2 }, 'junk']), [{ t: 1.23, end: 1.23, text: 'hi' }]);
+  assert.equal(cleanSegments(Array.from({ length: 10 }, (_, i) => ({ t: i, text: 'a' })), 3).length, 3);
+  assert.deepEqual(cleanLabels([{ t: 0, end: 2, label: 'x'.repeat(100) }])[0].label.length, 60);
+  const m = moments([{ t: 9, end: 10, text: 'Der Ring' }, { t: 2, end: 3, text: 'Hallo' }], [{ t: 5, end: 6, label: 'ring' }], ['ring']);
+  assert.deepEqual(m.map((x) => [x.t, x.kind]), [[5, 'picture'], [9, 'speech']]);
+  assert.deepEqual(moments([{ t: 1, end: 2, text: 'a' }], [], []), []);
 });
