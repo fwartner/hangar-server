@@ -1,6 +1,7 @@
 import { Controller, Get, Module, Query } from '@nestjs/common';
 import { CurrentUser } from '../auth/auth.guard';
 import type { Prisma } from '../generated/prisma/client';
+import { moments, type Label, type Segment } from '../analysis/analysis.module';
 import { assetsJson, shootsJson } from '../library/serialize';
 import { PermissionsService, type User } from '../permissions/permissions.service';
 import { DbService } from '../prisma/db.service';
@@ -14,7 +15,8 @@ export function toTsQuery(q: string) {
 const date = (v?: string) => (v && !Number.isNaN(Date.parse(v)) ? new Date(v) : undefined);
 
 /**
- * Full-text search over shoots (name, place, tags, notes) and clips (file name, camera, codec, tags, notes, comments).
+ * Full-text search over shoots (name, place, tags, notes) and clips (file name, camera, codec, tags, notes, comments,
+ * and what was said or seen in them when a Mac indexed them).
  * Ranks every row, then applies the user's visibility and the filters through Prisma, so nothing hidden leaks.
  */
 // ponytail: tsvectors are computed per query (no index); add a stored tsvector column + GIN index past ~100k clips.
@@ -39,7 +41,8 @@ export class SearchController {
           WHERE v @@ to_tsquery('simple', ${ts}) ORDER BY ts_rank(v, to_tsquery('simple', ${ts})) DESC LIMIT 500`,
         this.db.$queryRaw<{ id: string }[]>`
           SELECT id FROM (SELECT a.id, to_tsvector('simple', a.file_name || ' ' || a.make || ' ' || a.model || ' ' || coalesce(a.codec, '') || ' '
-            || a.notes || ' ' || a.tags::text || ' ' || coalesce((SELECT string_agg(c.body, ' ') FROM comments c WHERE c.asset_id = a.id), '')) AS v FROM assets a) x
+            || a.notes || ' ' || a.tags::text || ' ' || coalesce((SELECT string_agg(c.body, ' ') FROM comments c WHERE c.asset_id = a.id), '')
+            || ' ' || coalesce((SELECT x.text FROM asset_analysis x WHERE x.asset_id = a.id), '')) AS v FROM assets a) x
           WHERE v @@ to_tsquery('simple', ${ts}) ORDER BY ts_rank(v, to_tsquery('simple', ${ts})) DESC LIMIT 500`,
       ]);
       shootIds = s.map((r) => r.id); clipIds = a.map((r) => r.id);
@@ -61,7 +64,11 @@ export class SearchController {
     const shootOut = (await shootsJson(this.db, pick)).map((s) => ({ ...s,
       matched: (['name', 'place', 'notes', 'tags'] as const).filter((f) => hit(f === 'tags' ? s.tags.join(' ') : s[f])) }));
     const names = new Map(pickClips.map((c) => [c.id, c.shoot.name]));
-    const clipOut = (await assetsJson(this.db, pickClips.map(({ shoot, ...a }) => a))).map((a) => ({ ...a, shootName: names.get(a.id) ?? '' }));
+    // Where in the clip the words were said or seen (from the apps' speech and picture index).
+    const found = new Map((await this.db.assetAnalysis.findMany({ where: { assetId: { in: pickClips.map((c) => c.id) } } }))
+      .map((r) => [r.assetId, moments(r.transcript as Segment[], r.labels as Label[], words)]));
+    const clipOut = (await assetsJson(this.db, pickClips.map(({ shoot, ...a }) => a)))
+      .map((a) => ({ ...a, shootName: names.get(a.id) ?? '', moments: found.get(a.id) ?? [] }));
     return { shoots: shootOut, clips: clipOut };
   }
 }

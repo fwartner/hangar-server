@@ -234,6 +234,7 @@ model Asset {
   outPoint     Float?   @map("out_point")
   hasProxy     Boolean  @default(false) @map("has_proxy")
   hasPoster    Boolean  @default(false) @map("has_poster")
+  analysis     AssetAnalysis?
   seq          Int
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
@@ -241,6 +242,23 @@ model Asset {
   @@index([shootId])
   @@index([seq])
   @@map("assets")
+}
+
+/// What a Mac found in a clip (speech and pictures), for search. Made by the apps, not the server.
+model AssetAnalysis {
+  assetId    String   @id @map("asset_id")
+  asset      Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  /// Which indexer made it ("apple-1"); a newer engine re-indexes.
+  engine     String
+  /// [{ t, end, text }] seconds
+  transcript Json     @default("[]")
+  /// [{ t, end, label }] seconds
+  labels     Json     @default("[]")
+  /// Transcript and labels as one text, for full-text search.
+  text       String   @default("")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@map("asset_analysis")
 }
 
 /// Deletions clients must apply: entity = team | client | project | shoot | asset.
