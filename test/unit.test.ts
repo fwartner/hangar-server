@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { parseMeta, djiModel, parseSonyXml, iso6709, srtGps, frameRate } from '../dist/import/probe.js';
+import { parseMeta, djiModel, djiColorMode, parseSonyXml, iso6709, srtGps, frameRate } from '../dist/import/probe.js';
 import { findShoot, shootFolder, cameraFolder, safeName, km } from '../dist/import/organize.js';
 import { buildFcpxml, frameDuration } from '../dist/resolve/fcpxml.js';
 import { moveOriginal } from '../dist/archive/archive.module.js';
@@ -26,6 +26,33 @@ test('DJI clip: model from encoder tag, rotation swaps size', () => {
   assert.equal(m.colorProfile, 'Rec.709');
   assert.equal(m.capturedAt, '2026-11-05T15:29:12.000Z');
   assert.equal(m.duration, 25.19);
+});
+
+test('DJI clip: D-Log M from the djmd protobuf track beats the stream tag', () => {
+  // protobuf by hand: field 2 bytes / varint, plus float and double fields that must be skipped
+  const varint = (n: number) => { const out = []; do { out.push((n & 0x7f) | (n > 0x7f ? 0x80 : 0)); n >>>= 7; } while (n); return out; };
+  const bytes = (f: number, b: Buffer) => Buffer.from([...varint(f * 8 + 2), ...varint(b.length), ...b]);
+  const num = (f: number, n: number) => Buffer.from([...varint(f * 8), ...varint(n)]);
+  const f32 = (f: number) => Buffer.from([...varint(f * 8 + 5), 0, 0, 0x48, 0x44]);
+  const f64 = (f: number) => Buffer.from([...varint(f * 8 + 1), 0, 0, 0, 0, 0, 0, 0xf0, 0x3f]);
+  const header = bytes(1, bytes(1, Buffer.concat([bytes(1, Buffer.from('dvtm_Mavic4.proto')), num(9, 102501400)])));
+  const video = bytes(3, Buffer.concat([num(1, 6016), num(2, 3384), f32(3), num(5, 10)]));
+  const frame = bytes(3, bytes(2, Buffer.concat([f32(9), f64(11)])));
+  const packet = (mode?: number) => Buffer.concat([header,
+    bytes(2, Buffer.concat([bytes(1, Buffer.from('video')), video, ...(mode === undefined ? [] : [bytes(4, num(1, mode))])])), frame]);
+
+  assert.equal(djiColorMode(packet(19)), 'D-Log M');
+  assert.equal(djiColorMode(packet(2)), 'D-Log');
+  assert.equal(djiColorMode(packet(9)), 'HLG');
+  assert.equal(djiColorMode(packet()), null, 'Normal: no colour mode written');
+  assert.equal(djiColorMode(packet(12)), null, 'picture styles fall back to the stream tags');
+  assert.equal(djiColorMode(Buffer.from([0x12, 0xff])), null, 'truncated');
+  assert.equal(djiColorMode(Buffer.alloc(0)), null);
+
+  const probe = { streams: [{ codec_type: 'video', codec_name: 'hevc', width: 3840, height: 2160, pix_fmt: 'yuv420p10le', color_transfer: 'bt709' }],
+    format: { tags: { encoder: 'DJI Mavic4 Pro L3B' } } };
+  assert.equal(parseMeta(probe, { fileName: 'DJI_0001.MP4', mtime, djmd: packet(19) }).colorProfile, 'D-Log M');
+  assert.equal(parseMeta(probe, { fileName: 'DJI_0001.MP4', mtime, djmd: packet() }).colorProfile, 'Rec.709');
 });
 
 test('iPhone clip: Apple tags, local creation date and ISO 6709 location', () => {
