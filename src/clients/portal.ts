@@ -10,9 +10,9 @@ import { type Brand, esc, html, longDay, mark, page } from '../shares/public.con
 
 const DAYS = 30;
 const STATUS: Record<string, [string, string]> = { sent: ['Waiting for your review', 'wait'], approved: ['Approved', 'ok'], changes: ['Changes requested', 'wait'] };
-const CSS = `<style>.portal{display:flex;flex-direction:column;gap:8px;max-width:760px}.portal a.item{display:flex;align-items:center;gap:16px;padding:12px 16px;border:1px solid var(--line);border-radius:3px;background:var(--surface);text-decoration:none;color:var(--text)}
-.portal a.item:hover{border-color:var(--accent)}.portal .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.portal b{font-weight:600}.portal small{color:var(--dim);font:400 11px/1.6 var(--mono)}
-.portal .st{font:400 11px/1.4 var(--mono);text-transform:uppercase;letter-spacing:.06em;white-space:nowrap}.portal .st.ok{color:var(--ok)}.portal h2{font:400 11px/1.4 var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--dim);margin:24px 0 4px}</style>`;
+const CSS = `<style>.portal{display:flex;flex-direction:column;gap:8px;max-width:760px}.portal a.item{display:flex;align-items:center;gap:16px;padding:12px 16px;border:1px solid var(--line);border-radius:8px;background:var(--surface);text-decoration:none;color:var(--text)}
+.portal a.item:hover{background:var(--subtle)}.portal .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.portal b{font-weight:600}.portal small{color:var(--dim);font-size:12px}
+.portal .st{font-size:12px;font-weight:500;white-space:nowrap}.portal .st.ok{color:var(--ok)}.portal h2{font-size:13px;font-weight:600;margin:24px 0 4px}</style>`;
 
 @Injectable()
 export class PortalService {

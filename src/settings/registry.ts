@@ -39,7 +39,7 @@ export const REGISTRY = {
     { env: 'HANGAR_PUBLIC_URL', max: 300, pattern: URL_RE, patternHint: 'an http(s) URL' }),
   'workspace.logo': string('workspace', 'Logo', 'Logo as an https URL or a data:image/… URL (keep it small, max 300 KB).', '',
     { max: 400_000, pattern: /^(https:\/\/\S+|data:image\/(png|jpeg|svg\+xml|webp);base64,[A-Za-z0-9+/=]+)$/, patternHint: 'an https or data:image URL' }),
-  'workspace.accentColor': string('workspace', 'Colour on client pages', 'Buttons and links on the share pages your clients open.', '#E8A33D',
+  'workspace.accentColor': string('workspace', 'Colour on client pages', 'Buttons and links on the share pages your clients open.', '#FF6A2B',
     { max: 7, pattern: /^#[0-9a-fA-F]{6}$/, patternHint: 'a #RRGGBB color' }),
   'workspace.emailLanguage': oneOf('workspace', 'Client email language', 'Language of emails sent to clients and team members.', ['en', 'de'], 'en',
     { labels: { en: 'English', de: 'German' } }),
