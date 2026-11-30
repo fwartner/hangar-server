@@ -78,8 +78,8 @@ document.addEventListener('click', async (e) => {
   if (b.dataset.lib) { picked.clear(); return go('shoots' + ({ all: '', inbox: '?project=inbox', mine: '?mine=1' })[b.dataset.lib]); }
   if (b.id === 'pickClear') { picked.clear(); return drawPick(); }
   if (b.id === 'pickTrash') { const list = data.shoots.filter((s) => picked.has(s.id));
-    return confirm(`Move ${list.length} ${list.length === 1 ? 'shoot' : 'shoots'} to the Trash? They disappear from every app and can be restored from the Trash.`)
-      && act(async () => { for (const s of list) await api('/api/shoots/' + s.id, { method: 'DELETE' }); picked.clear(); }); }
+    return ask(`Move ${list.length} ${list.length === 1 ? 'shoot' : 'shoots'} to the Trash? They disappear from every app and can be restored from the Trash.`)
+      .then((ok) => ok && act(async () => { for (const s of list) await api('/api/shoots/' + s.id, { method: 'DELETE' }); picked.clear(); })); }
   if (b.id === 'pickDeliver') { const list = data.shoots.filter((s) => picked.has(s.id));
     presetClips = data.assets.filter((a) => picked.has(a.shootId)).map((a) => a.id); presetProject = list[0].projectId;
     b.dataset.newdelivery = ''; }
@@ -171,7 +171,7 @@ async function mountClip(s, a, t) {
     try {
       await api(`/api/assets/${a.id}/comments`, { method: 'POST', json: { body, parentId: f.get('parentId') || undefined, timecode: f.get('at') && v ? Math.round(v.currentTime * 100) / 100 : undefined, drawing: takeDrawing() } });
       e.target.reset(); $('#replyTo').textContent = ''; a.comments = (a.comments || 0) + 1; loadComments();
-    } catch (err) { alert(err.message); }
+    } catch (err) { notice(err.message); }
   };
   const tags = $('#clipTags');
   if (tags) tags.onchange = () => patchClip(a.id, { tags: tags.value.split(',').map((x) => x.trim()).filter(Boolean) });
@@ -206,7 +206,7 @@ async function loadComments() {
 
 async function patchClip(id, json) {
   try { const out = await api('/api/assets/' + id, { method: 'PATCH', json }); Object.assign(data.assets.find((x) => x.id === id) || {}, out); }
-  catch (e) { alert(e.message); }
+  catch (e) { notice(e.message); }
 }
 
 document.addEventListener('click', async (e) => {
@@ -220,8 +220,8 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (d.reply) { const [id, who] = d.reply.split('|'); const f = $('#composeForm'); f.parentId.value = id; $('#replyTo').textContent = `Replying to ${who}`; f.body.focus(); return; }
-  if (d.resolve) { const [id, v] = d.resolve.split('|'); try { await api('/api/comments/' + id, { method: 'PATCH', json: { resolved: v === 'true' } }); loadComments(); } catch (err) { alert(err.message); } return; }
-  if (d.delcomment) { if (!confirm('Delete this comment and its replies?')) return; try { await api('/api/comments/' + d.delcomment, { method: 'DELETE' }); loadComments(); } catch (err) { alert(err.message); } return; }
+  if (d.resolve) { const [id, v] = d.resolve.split('|'); try { await api('/api/comments/' + id, { method: 'PATCH', json: { resolved: v === 'true' } }); loadComments(); } catch (err) { notice(err.message); } return; }
+  if (d.delcomment) { if (!(await ask('Delete this comment and its replies?'))) return; try { await api('/api/comments/' + d.delcomment, { method: 'DELETE' }); loadComments(); } catch (err) { notice(err.message); } return; }
   if (d.share) {
     const v = await form('Share link', [
       { key: 'expiresDays', label: 'Expires after (days, empty = never)', type: 'number', value: '' },
@@ -233,7 +233,7 @@ document.addEventListener('click', async (e) => {
       const sh = await api('/api/shares', { method: 'POST', json: { shootId: d.share, expiresDays: v.expiresDays ? Number(v.expiresDays) : undefined, minRating: Number(v.minRating) || 0, download: v.download === '1', password: v.password || undefined } });
       await navigator.clipboard?.writeText(sh.url).catch(() => {});
       await form('Share link ready', [{ key: 'url', label: 'Copied to the clipboard', value: sh.url, full: true }], 'Done');
-    } catch (err) { alert(err.message); }
+    } catch (err) { notice(err.message); }
   }
 });
 function mountClipControls(a) {
@@ -327,7 +327,7 @@ async function deliveryPage(id) {
   afterRender = () => {
     for (const f of document.querySelectorAll('form[data-reply]')) f.onsubmit = async (e) => {
       e.preventDefault(); const body = new FormData(f).get('body');
-      try { await api(`/api/deliveries/${d.id}/notes`, { method: 'POST', json: { versionId: v.id, assetId: f.dataset.reply, body } }); render(); } catch (err) { alert(err.message); }
+      try { await api(`/api/deliveries/${d.id}/notes`, { method: 'POST', json: { versionId: v.id, assetId: f.dataset.reply, body } }); render(); } catch (err) { notice(err.message); }
     };
   };
   return `<a class="back" href="#/deliveries">‹ Deliveries</a>
@@ -409,12 +409,12 @@ document.addEventListener('click', async (e) => {
       return render();
     }
     if (d.senddelivery) {
-      if (!confirm('Email the client link to the recipients now?')) return;
+      if (!(await ask('Email the client link to the recipients now?'))) return;
       await api(`/api/deliveries/${d.senddelivery}/send`, { method: 'POST' }); return render();
     }
-    if (d.deldelivery) { if (!confirm('Delete this delivery? The client link stops working.')) return; await api('/api/deliveries/' + d.deldelivery, { method: 'DELETE' }); return go('deliveries'); }
+    if (d.deldelivery) { if (!(await ask('Delete this delivery? The client link stops working.'))) return; await api('/api/deliveries/' + d.deldelivery, { method: 'DELETE' }); return go('deliveries'); }
     if (d.copy) { await navigator.clipboard?.writeText(d.copy); b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy client link'; }, 1500); }
-  } catch (err) { alert(err.message); }
+  } catch (err) { notice(err.message); }
 });
 
 /* ---------- Board: a project's tasks in four columns, drag to move ---------- */
@@ -474,7 +474,7 @@ function dragAndDrop() {
       const before = after ? cards[cards.indexOf(after) - 1] : cards[cards.length - 1];
       const a = pos(before), b = pos(after);
       const position = a == null && b == null ? 1 : a == null ? b - 1 : b == null ? a + 1 : (a + b) / 2;
-      try { await api('/api/tasks/' + dragged.dataset.task, { method: 'PATCH', json: { status: col.dataset.col, position } }); } catch (err) { alert(err.message); }
+      try { await api('/api/tasks/' + dragged.dataset.task, { method: 'PATCH', json: { status: col.dataset.col, position } }); } catch (err) { notice(err.message); }
       render();
     };
   }
@@ -511,7 +511,7 @@ document.addEventListener('click', async (e) => {
       await api('/api/tasks', { method: 'POST', json: { assetId: current.clip.id, title: c.body.slice(0, 200), timecode: c.timecode } });
       b.textContent = 'Task made'; b.disabled = true;
     }
-  } catch (err) { alert(err.message); }
+  } catch (err) { notice(err.message); }
 });
 
 /* ---------- Schedule: shoot days on a month calendar, call sheets ---------- */
@@ -556,7 +556,7 @@ async function callSheet(id) {
     for (const el of document.querySelectorAll('[data-shotdone],[data-packed]')) el.onchange = async () => {
       const list = el.dataset.shotdone !== undefined ? 'shots' : 'gear', i = Number(el.dataset.shotdone ?? el.dataset.packed);
       d[list][i][list === 'shots' ? 'done' : 'packed'] = el.checked;
-      try { await api('/api/schedule/' + d.id, { method: 'PATCH', json: { [list]: d[list] } }); } catch (err) { alert(err.message); }
+      try { await api('/api/schedule/' + d.id, { method: 'PATCH', json: { [list]: d[list] } }); } catch (err) { notice(err.message); }
     };
   };
   return `<a class="back" href="#/schedule?month=${esc(d.date.slice(0, 7))}">‹ Schedule</a>
@@ -609,9 +609,9 @@ document.addEventListener('click', async (e) => {
   try {
     if (d.newday !== undefined) { const v = await dayForm({ projectId: editableProjects()[0]?.id }); if (!v) return; const out = await api('/api/schedule', { method: 'POST', json: v }); return go('schedule/' + out.id); }
     if (d.editday) { const cur = await api('/api/schedule/' + d.editday); const v = await dayForm(cur); if (!v) return; await api('/api/schedule/' + cur.id, { method: 'PATCH', json: v }); return render(); }
-    if (d.sendday) { if (!confirm('Email this call sheet to the crew members with a Hangar account?')) return; const r = await api(`/api/schedule/${d.sendday}/send`, { method: 'POST' }); alert(`Sent to ${r.sentTo} ${r.sentTo === 1 ? 'person' : 'people'}.`); return render(); }
-    if (d.delday) { if (!confirm('Delete this shoot day and its call sheet?')) return; await api('/api/schedule/' + d.delday, { method: 'DELETE' }); return go('schedule'); }
-  } catch (err) { alert(err.message); }
+    if (d.sendday) { if (!(await ask('Email this call sheet to the crew members with a Hangar account?'))) return; const r = await api(`/api/schedule/${d.sendday}/send`, { method: 'POST' }); notice(`${r.sentTo} ${r.sentTo === 1 ? 'person gets' : 'people get'} the call sheet by email.`, 'Call sheet sent'); return render(); }
+    if (d.delday) { if (!(await ask('Delete this shoot day and its call sheet?'))) return; await api('/api/schedule/' + d.delday, { method: 'DELETE' }); return go('schedule'); }
+  } catch (err) { notice(err.message); }
 });
 
 render();
@@ -656,11 +656,11 @@ document.addEventListener('click', async (e) => {
     if (b.id === 'addPasskey') {
       const options = await api('/api/me/passkeys/options', { method: 'POST' });
       const cred = await navigator.credentials.create({ publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(options) });
-      const name = prompt('Name this passkey', /Mac/.test(navigator.platform) ? 'Mac' : /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone' : 'This device');
+      const name = await askText('Name this passkey', /Mac/.test(navigator.platform) ? 'Mac' : /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone' : 'This device');
       await api('/api/me/passkeys', { method: 'POST', json: { response: cred.toJSON(), name } });
       return render();
     }
-    if (b.dataset.delpasskey) { if (confirm('Remove this passkey? You can still sign in with your password.')) await api('/api/me/passkeys/' + b.dataset.delpasskey, { method: 'DELETE' }); return render(); }
+    if (b.dataset.delpasskey) { if (await ask('Remove this passkey? You can still sign in with your password.')) await api('/api/me/passkeys/' + b.dataset.delpasskey, { method: 'DELETE' }); return render(); }
     if (b.id === 'passkeyLogin') {
       const { ticket, options } = await api('/api/passkeys/login/options', { method: 'POST' });
       const cred = await navigator.credentials.get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(options) });
