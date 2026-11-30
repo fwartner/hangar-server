@@ -303,7 +303,7 @@ function liveSend() {
   if (!live.leading) return;
   const v = $('#v'), c = clipNow();
   api('/api/presence/live', { method: 'POST', json: { shootId: live.shootId, clipId: c?.id, t: v?.currentTime || 0, playing: !!v && !v.paused } })
-    .then((r) => { if (r.followers !== live.followers) { live.followers = r.followers; liveBar(); } }, (err) => { live.leading = false; alert(err.message); liveBar(); });
+    .then((r) => { if (r.followers !== live.followers) { live.followers = r.followers; liveBar(); } }, (err) => { live.leading = false; notice(err.message); liveBar(); });
 }
 async function liveTick() {
   if (live.leading) return liveSend();
