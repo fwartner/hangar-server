@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Module, Param, Patch, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Module, Param, Patch, Post, Req, Res } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Allow } from 'class-validator';
 import type { Request, Response } from 'express';
@@ -10,12 +10,24 @@ import { config } from '../config';
 import { Events } from '../events';
 import { posterPath, proxyPath } from '../import/files';
 import { PermissionsService, type User } from '../permissions/permissions.service';
-import { DbService, accessChanged, nextSeq } from '../prisma/db.service';
+import { DbService, type Tx, accessChanged, nextSeq, tombstone } from '../prisma/db.service';
 import { getAsset, getShoot, touchShoot } from './serialize';
 
 class ShootPatchDto {
   @Allow() name?: unknown; @Allow() tags?: unknown; @Allow() notes?: unknown; @Allow() projectId?: unknown;
 }
+class MergeDto { @Allow() from?: unknown; }
+class SplitDto { @Allow() assetIds?: unknown; @Allow() name?: unknown; }
+
+const ids = (v: unknown) => Array.isArray(v) && v.length && v.length <= 1000 && v.every((x) => typeof x === 'string') ? [...new Set(v as string[])] : null;
+
+/** Time range and position of a shoot from its clips, after clips moved in or out. */
+async function refit(tx: Tx, shootId: string) {
+  const r = await tx.asset.aggregate({ where: { shootId }, _min: { capturedAt: true }, _max: { capturedAt: true } });
+  const gps = await tx.asset.findFirst({ where: { shootId, lat: { not: null } }, orderBy: { capturedAt: 'asc' }, select: { lat: true, lon: true } });
+  await tx.shoot.update({ where: { id: shootId }, data: { startAt: r._min.capturedAt!, endAt: r._max.capturedAt!, lat: gps?.lat ?? null, lon: gps?.lon ?? null } });
+}
+
 class AssetPatchDto {
   @Allow() rating?: unknown; @Allow() rejected?: unknown; @Allow() notes?: unknown; @Allow() tags?: unknown; @Allow() markers?: unknown; @Allow() inPoint?: unknown; @Allow() outPoint?: unknown;
 }
@@ -51,6 +63,56 @@ export class LibraryController {
     });
     if (moves) this.events.emit(Events.shootMoved, { shootId: s.id, fromProjectId: s.projectId, toProjectId: target, userId: user.id });
     return getShoot(this.db, s.id);
+  }
+
+  /** Fold other shoots into this one. Files stay where they are (folders never change after import). */
+  @Post('shoots/:id/merge') @HttpCode(200)
+  async merge(@CurrentUser() user: User, @Param('id') id: string, @Body() b: MergeDto) {
+    const s = await this.shoot(id);
+    await this.perms.require(user, 'shoot.edit', { shoot: s });
+    const from = ids(b.from)?.filter((x) => x !== s.id);
+    if (!from?.length) throw fail(400, 'Pick the shoots to merge in');
+    const sources = [];
+    for (const f of from) {
+      const src = await this.shoot(f);
+      await this.perms.require(user, 'shoot.delete', { shoot: src });
+      // ponytail: same project only, so merging never widens who sees footage; move first, then merge
+      if (src.projectId !== s.projectId) throw fail(409, 'Shoots have to be in the same project to merge');
+      sources.push(src);
+    }
+    await this.db.tx(async (tx) => {
+      await tx.asset.updateMany({ where: { shootId: { in: from } }, data: { shootId: s.id } });
+      await tx.task.updateMany({ where: { shootId: { in: from } }, data: { shootId: s.id } });
+      await tx.activity.updateMany({ where: { shootId: { in: from } }, data: { shootId: s.id } });
+      // share links of merged shoots go: they would otherwise show footage nobody shared
+      await tx.shoot.deleteMany({ where: { id: { in: from } } });
+      for (const f of from) await tombstone(tx, 'shoot', f);
+      await refit(tx, s.id);
+      await touchShoot(tx, s.id);
+    });
+    return getShoot(this.db, s.id);
+  }
+
+  /** Move some clips of a shoot into a new shoot (same project, same folder on disk). */
+  @Post('shoots/:id/split') @HttpCode(201)
+  async split(@CurrentUser() user: User, @Param('id') id: string, @Body() b: SplitDto) {
+    const s = await this.shoot(id);
+    await this.perms.require(user, 'shoot.edit', { shoot: s });
+    const move = ids(b.assetIds);
+    if (!move) throw fail(400, 'Pick the clips for the new shoot');
+    const [found, total] = await Promise.all([this.db.asset.count({ where: { id: { in: move }, shootId: s.id } }), this.db.asset.count({ where: { shootId: s.id } })]);
+    if (found !== move.length) throw fail(400, 'Every clip has to be from this shoot');
+    if (found === total) throw fail(400, 'Leave at least one clip in the shoot');
+    const name = str(b.name, 80)?.trim() || `${s.name} 2`;
+    const created = await this.db.tx(async (tx) => {
+      const n = await tx.shoot.create({ data: { name, place: s.place, startAt: s.startAt, endAt: s.endAt, folder: s.folder, tags: s.tags as string[],
+        projectId: s.projectId, createdById: user.id, seq: await nextSeq(tx) } });
+      await tx.asset.updateMany({ where: { id: { in: move } }, data: { shootId: n.id } });
+      await refit(tx, n.id); await refit(tx, s.id);
+      await touchShoot(tx, n.id); await touchShoot(tx, s.id);
+      return n;
+    });
+    return getShoot(this.db, created.id);
   }
 
   @Patch('assets/:id')

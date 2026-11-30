@@ -11,7 +11,7 @@ export function km(a: { lat: number; lon: number }, b: { lat: number; lon: numbe
 /**
  * Pick the shoot a new clip belongs to: captured within `gapHours` of a shoot's time range and,
  * when both have GPS, within `gapKm`. Closest in time wins. Null = start a new shoot.
- * ponytail: a clip that bridges two shoots joins the nearer one; merging shoots is manual for now.
+ * ponytail: a clip that bridges two shoots joins the nearer one; merge or split by hand (POST /api/shoots/:id/merge|split).
  */
 export function findShoot(shoots: ShootLite[], at: string, gps: { lat: number; lon: number } | null, gapHours: number, gapKm: number) {
   const t = Date.parse(at), gap = gapHours * 3600e3;

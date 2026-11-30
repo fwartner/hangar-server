@@ -185,6 +185,44 @@ test('admin from env, import from upload and watch folder, sync, stream, share, 
   assert.equal((await api(`/api/shoots/${nov.id}/fcpxml?root=relative`)).status, 400);
 });
 
+test('split clips into a new shoot and merge shoots back; files stay put', async () => {
+  token = admin;
+  let all = await (await api('/api/sync?since=0')).json();
+  const nov = all.shoots.find((s: any) => s.startAt.startsWith('2026-11-05'));
+  const oct = all.shoots.find((s: any) => s.startAt.startsWith('2026-10-19'));
+  const phone = all.assets.find((a: any) => a.fileName === 'IMG_8018.MOV');
+  const drone = all.assets.find((a: any) => a.fileName === 'DJI_0830.MP4');
+  const json = (path: string, body: unknown) => api(path, { method: 'POST', json: body });
+
+  assert.equal((await json(`/api/shoots/${nov.id}/split`, { assetIds: [phone.id, drone.id] })).status, 400, 'a shoot keeps one clip');
+  assert.equal((await json(`/api/shoots/${oct.id}/split`, { assetIds: [phone.id] })).status, 400, 'clips of another shoot');
+  assert.equal((await json(`/api/shoots/${nov.id}/merge`, { from: [nov.id] })).status, 400);
+  assert.equal((await json(`/api/shoots/${nov.id}/merge`, { from: ['nope'] })).status, 404);
+
+  const before = all.seq;
+  const r = await json(`/api/shoots/${nov.id}/split`, { assetIds: [phone.id], name: 'Golden hour' });
+  assert.equal(r.status, 201);
+  const split = await r.json();
+  assert.equal(split.name, 'Golden hour');
+  assert.equal(split.assetCount, 1);
+  assert.equal(split.startAt, phone.capturedAt);
+  assert.equal(split.folder, nov.folder);
+  const delta = await (await api(`/api/sync?since=${before}`)).json();
+  assert.equal(delta.shoots.find((s: any) => s.id === nov.id).assetCount, 1);
+  assert.equal(delta.shoots.find((s: any) => s.id === nov.id).endAt, drone.capturedAt, 'time range shrinks to what is left');
+  assert.equal(delta.assets.find((a: any) => a.id === phone.id).shootId, split.id);
+
+  const m = await json(`/api/shoots/${nov.id}/merge`, { from: [split.id] });
+  assert.equal(m.status, 200);
+  const merged = await m.json();
+  assert.equal(merged.assetCount, 2);
+  assert.equal(merged.endAt, phone.capturedAt);
+  all = await (await api(`/api/sync?since=${delta.seq}`)).json();
+  assert.ok(all.deleted.some((d: any) => d.entity === 'shoot' && d.id === split.id), 'apps drop the merged shoot');
+  assert.equal(all.assets.find((a: any) => a.id === phone.id).shootId, nov.id);
+  assert.ok(existsSync(join(dir, 'library', phone.relPath)), 'the file never moved');
+});
+
 test('teams, clients, projects and who sees what', async () => {
   token = admin;
   const all = await (await api('/api/sync?since=0')).json();
