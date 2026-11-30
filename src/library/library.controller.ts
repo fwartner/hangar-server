@@ -2,13 +2,17 @@ import { Body, Controller, Get, HttpCode, Module, Param, Patch, Post, Req, Res }
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Allow } from 'class-validator';
 import type { Request, Response } from 'express';
-import { join } from 'node:path';
+import { existsSync } from 'node:fs';
+import { rmdir } from 'node:fs/promises';
+import { basename, dirname, extname, join, relative } from 'node:path';
+import type { Asset } from '../generated/prisma/client';
 import { CurrentUser } from '../auth/auth.guard';
 import { fail, str, tagList } from '../common/util';
 import { sendFile } from '../common/send-file';
 import { config } from '../config';
 import { Events } from '../events';
-import { posterPath, proxyPath } from '../import/files';
+import { moveFile, posterPath, proxyPath, sidecarsOf, uniquePath } from '../import/files';
+import { shootFolder } from '../import/organize';
 import { PermissionsService, type User } from '../permissions/permissions.service';
 import { DbService, type Tx, accessChanged, nextSeq, tombstone } from '../prisma/db.service';
 import { getAsset, getShoot, touchShoot } from './serialize';
@@ -26,6 +30,38 @@ async function refit(tx: Tx, shootId: string) {
   const r = await tx.asset.aggregate({ where: { shootId }, _min: { capturedAt: true }, _max: { capturedAt: true } });
   const gps = await tx.asset.findFirst({ where: { shootId, lat: { not: null } }, orderBy: { capturedAt: 'asc' }, select: { lat: true, lon: true } });
   await tx.shoot.update({ where: { id: shootId }, data: { startAt: r._min.capturedAt!, endAt: r._max.capturedAt!, lat: gps?.lat ?? null, lon: gps?.lon ?? null } });
+}
+
+/** "2026/2026-11-05 Old/DJI Drone/DJI_0830.MP4" under `folder`: camera folder and file name stay. */
+const inFolder = (folder: string, relPath: string) => [folder, ...relPath.split('/').slice(2)].join('/');
+
+/**
+ * Moves the originals and sidecars of `assets` (library or archive) into `folder`. Nothing is overwritten: a name
+ * that is taken gets "_2" (its sidecars follow the new name). Returns the new relPath per clip and an undo.
+ * ponytail: missing files are left alone; no lock against an archive job on the same clips.
+ */
+async function relocate(assets: Asset[], folder: string) {
+  const done: { from: string; to: string }[] = [], paths = new Map<string, string>(), dirs = new Set<string>();
+  const undo = async () => { for (const m of done.reverse()) await moveFile(m.to, m.from).catch((e) => console.error('undo move', e)); };
+  try {
+    for (const a of assets) {
+      const root = a.archived ? config.archive : config.library, src = join(root, a.relPath);
+      if (inFolder(folder, a.relPath) === a.relPath || !existsSync(src)) continue;
+      const dst = await uniquePath(join(root, inFolder(folder, a.relPath)));
+      const oldStem = basename(src, extname(src)), newStem = basename(dst, extname(dst));
+      const sidecars = await sidecarsOf(src);
+      await moveFile(src, dst); done.push({ from: src, to: dst });
+      for (const f of sidecars) {
+        const to = await uniquePath(join(dirname(dst), newStem + basename(f).slice(oldStem.length)));
+        await moveFile(f, to); done.push({ from: f, to });
+      }
+      paths.set(a.id, relative(root, dst));
+      dirs.add(dirname(src)).add(dirname(dirname(src)));
+    }
+  } catch (e) { await undo(); throw e; }
+  // empty camera folders first, then the shoot folder; anything still holding files stays
+  const cleanup = async () => { for (const d of [...dirs].sort((x, y) => y.length - x.length)) await rmdir(d).catch(() => {}); };
+  return { paths, undo, cleanup };
 }
 
 class AssetPatchDto {
@@ -54,18 +90,24 @@ export class LibraryController {
       if (!p) throw fail(404, 'Project not found');
       await this.perms.require(user, 'team.edit', { teamId: p.teamId });
     }
-    await this.db.tx(async (tx) => {
-      // folder stays: files never move after import
-      await tx.shoot.update({ where: { id: s.id }, data: { name: name || undefined, tags, projectId: moves ? target : undefined,
-        notes: typeof b.notes === 'string' ? b.notes.slice(0, 8000) : undefined } });
-      if (moves) await accessChanged(tx);
-      await touchShoot(tx, s.id, moves ? s.projectId : null);
-    });
+    // a new name moves the shoot's files into a matching folder (clips merged in from other folders too)
+    const folder = name && name !== s.name ? shootFolder(s.startAt.toISOString(), name) : undefined;
+    const files = folder ? await relocate(await this.db.asset.findMany({ where: { shootId: s.id } }), folder) : undefined;
+    try {
+      await this.db.tx(async (tx) => {
+        await tx.shoot.update({ where: { id: s.id }, data: { name: name || undefined, tags, projectId: moves ? target : undefined, folder,
+          notes: typeof b.notes === 'string' ? b.notes.slice(0, 8000) : undefined } });
+        for (const [id, relPath] of files?.paths ?? []) await tx.asset.update({ where: { id }, data: { relPath } });
+        if (moves) await accessChanged(tx);
+        await touchShoot(tx, s.id, moves ? s.projectId : null);
+      });
+    } catch (e) { await files?.undo(); throw e; }
+    await files?.cleanup();
     if (moves) this.events.emit(Events.shootMoved, { shootId: s.id, fromProjectId: s.projectId, toProjectId: target, userId: user.id });
     return getShoot(this.db, s.id);
   }
 
-  /** Fold other shoots into this one. Files stay where they are (folders never change after import). */
+  /** Fold other shoots into this one. Files stay where they are until the shoot is renamed. */
   @Post('shoots/:id/merge') @HttpCode(200)
   async merge(@CurrentUser() user: User, @Param('id') id: string, @Body() b: MergeDto) {
     const s = await this.shoot(id);
