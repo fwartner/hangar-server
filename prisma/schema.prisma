@@ -234,6 +234,8 @@ model Asset {
   outPoint     Float?   @map("out_point")
   hasProxy     Boolean  @default(false) @map("has_proxy")
   hasPoster    Boolean  @default(false) @map("has_poster")
+  /// The original (and its sidecars) is in the archive folder at the same relPath, not in the library.
+  archived     Boolean  @default(false)
   analysis     AssetAnalysis?
   seq          Int
   createdAt    DateTime @default(now()) @map("created_at")

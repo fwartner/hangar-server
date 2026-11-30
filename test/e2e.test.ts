@@ -42,7 +42,7 @@ before(async () => {
 
   db = await freshDatabase('hangar_e2e');
   server = spawn(process.execPath, ['dist/main.js'], {
-    env: { ...process.env, DATABASE_URL: db.url, PORT: String(port), HANGAR_DATA: join(dir, 'data'), HANGAR_LIBRARY: join(dir, 'library'),
+    env: { ...process.env, DATABASE_URL: db.url, PORT: String(port), HANGAR_DATA: join(dir, 'data'), HANGAR_LIBRARY: join(dir, 'library'), HANGAR_ARCHIVE: join(dir, 'archive'),
       HANGAR_CACHE: join(dir, 'cache'), HANGAR_INGEST: join(dir, 'ingest'), HANGAR_CITIES: join(dir, 'cities.txt'),
       HANGAR_INGEST_SETTLE: '0', HANGAR_PUBLIC_URL: 'https://hangar.test',
       HANGAR_ADMIN_EMAIL: 'admin@example.com', HANGAR_ADMIN_PASSWORD: ownerPw },
@@ -793,3 +793,43 @@ test('speech and picture index: pending list, store, search finds where it was s
   assert.ok([403, 404].includes(refused.status), `someone without edit rights cannot index (${refused.status})`);
   token = admin;
 });
+
+test('archive: project originals move to the archive verified, are still served, cannot be trashed, and come back', async () => {
+  token = admin;
+  const all = await (await api('/api/sync?since=0')).json();
+  const clip = all.assets.find((a: any) => all.shoots.find((s: any) => s.id === a.shootId)?.projectId);
+  assert.ok(clip, 'a clip in a project');
+  const projectId = all.shoots.find((s: any) => s.id === clip.shootId).projectId;
+  const lib = join(dir, 'library', clip.relPath), arc = join(dir, 'archive', clip.relPath);
+  const bytes = readFileSync(lib).length;
+  const wait = async () => {
+    for (let i = 0; i < 100; i++) {
+      const st = await (await api(`/api/projects/${projectId}/archive`)).json();
+      if (st.job?.state !== 'running') return st;
+      await sleep(100);
+    }
+    throw new Error('archive job did not finish');
+  };
+  assert.equal((await api(`/api/projects/${projectId}/archive`, { method: 'POST', json: { action: 'archive' } })).status, 202);
+  const done = await wait();
+  assert.equal(done.job.state, 'done', done.job.error);
+  assert.equal(done.inLibrary, 0);
+  assert.ok(!existsSync(lib) && existsSync(arc), 'the original moved to the archive');
+  const synced = (await (await api('/api/sync?since=0')).json()).assets.find((a: any) => a.id === clip.id);
+  assert.equal(synced.archived, true);
+  const served = await api(`/api/assets/${clip.id}/original`);
+  assert.equal(served.status, 200);
+  assert.equal((await served.arrayBuffer()).byteLength, bytes, 'downloads come from the archive');
+  assert.equal((await api(`/api/assets/${clip.id}`, { method: 'DELETE' })).status, 409, 'archived clips stay out of the Trash');
+
+  assert.equal((await api(`/api/projects/${projectId}/archive`, { method: 'POST', json: { action: 'restore' } })).status, 202);
+  const back = await wait();
+  assert.equal(back.job.state, 'done', back.job.error);
+  assert.equal(back.archived, 0);
+  assert.ok(existsSync(lib) && !existsSync(arc), 'the original is back in the library');
+
+  token = (await login('freelancer@example.com', freelancerPw)).token;
+  assert.equal((await api(`/api/projects/${projectId}/archive`)).status, 403);
+  token = admin;
+});
+

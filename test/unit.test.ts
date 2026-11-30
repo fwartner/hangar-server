@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import { parseMeta, djiModel, parseSonyXml, iso6709, srtGps, frameRate } from '../dist/import/probe.js';
 import { findShoot, shootFolder, cameraFolder, safeName, km } from '../dist/import/organize.js';
 import { buildFcpxml, frameDuration } from '../dist/resolve/fcpxml.js';
+import { moveOriginal } from '../dist/archive/archive.module.js';
 import { checkCube } from '../dist/luts/luts.module.js';
 import { cleanSegments, cleanLabels, moments } from '../dist/analysis/analysis.module.js';
 
@@ -209,5 +210,21 @@ test('viewing LUTs: a 3D .cube is checked before it is stored', () => {
   assert.throws(() => checkCube(`LUT_3D_SIZE 2\nDOMAIN_MAX 2 2 2\n${rows(2)}`), /DOMAIN_MAX must be 1/);
   assert.throws(() => checkCube(`LUT_3D_SIZE 2\n0 0\n`), /not three numbers/);
   assert.throws(() => checkCube(''), /LUT_3D_SIZE is missing/);
+});
+
+test('archive: a copy that does not match the clip\'s SHA-256 leaves the original where it was', async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, existsSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const root = mkdtempSync(join(tmpdir(), 'arc-')), lib = join(root, 'lib'), arc = join(root, 'arc');
+  mkdirSync(join(lib, '2026/shoot'), { recursive: true });
+  writeFileSync(join(lib, '2026/shoot/C0001.MP4'), 'video');
+  writeFileSync(join(lib, '2026/shoot/C0001M01.XML'), '<xml/>');
+  let committed = false;
+  await assert.rejects(moveOriginal(lib, arc, '2026/shoot/C0001.MP4', 'f'.repeat(64), async () => { committed = true; }), /does not match/);
+  assert.ok(!committed && existsSync(join(lib, '2026/shoot/C0001.MP4')) && !existsSync(join(arc, '2026/shoot/C0001.MP4')));
+  const { createHash } = await import('node:crypto');
+  await moveOriginal(lib, arc, '2026/shoot/C0001.MP4', createHash('sha256').update('video').digest('hex'), async () => { committed = true; });
+  assert.ok(committed && existsSync(join(arc, '2026/shoot/C0001M01.XML')) && !existsSync(join(lib, '2026/shoot/C0001.MP4')), 'sidecars move along');
 });
 

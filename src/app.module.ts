@@ -8,6 +8,7 @@ import { CommentsModule } from './comments/comments.module';
 import { SearchModule } from './search/search.module';
 import { AnalysisModule } from './analysis/analysis.module';
 import { LutsModule } from './luts/luts.module';
+import { ArchiveModule } from './archive/archive.module';
 import { McpModule } from './mcp/mcp.module';
 import { Module, ValidationPipe } from '@nestjs/common';
 import { APP_FILTER, APP_PIPE } from '@nestjs/core';
@@ -35,7 +36,7 @@ import { UploadsModule } from './uploads/uploads.module';
 import { UsersModule } from './users/users.module';
 
 @Module({
-  imports: [AuditModule, PresenceModule, McpModule, ScheduleModule, TasksModule, DeliveriesModule, CommentsModule, ActivityModule, SearchModule, AnalysisModule, LutsModule, 
+  imports: [AuditModule, PresenceModule, McpModule, ScheduleModule, TasksModule, DeliveriesModule, CommentsModule, ActivityModule, SearchModule, AnalysisModule, LutsModule, ArchiveModule, 
     EventEmitterModule.forRoot({ maxListeners: 1000 }), DbModule, SettingsModule, EmailModule, PermissionsModule, AuthModule, UsersModule, TeamsModule, RolesModule, ClientsModule,
     ProjectsModule, LibraryModule, SyncModule, UploadsModule, SharesModule, ResolveModule, TrashModule, ImportModule, AdminModule, StatusModule, SettingsApiModule,
   ],
