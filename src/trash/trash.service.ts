@@ -53,6 +53,8 @@ export class TrashService implements OnApplicationBootstrap, OnModuleDestroy {
 
   /** Move the given assets (all from one shoot) to the Trash. Deletes the shoot too when it ends up empty. */
   async trashAssets(userId: string, shoot: Shoot, assets: Asset[], label: string) {
+    // The Trash keeps files in the library; an archived original would have to come back first.
+    if (assets.some((a) => a.archived)) throw fail(409, 'These originals are in the archive. Bring the project back from the archive first, then delete.');
     const id = randomUUID();
     const files = await this.stash(id, assets);
     return this.db.tx(async (tx) => {

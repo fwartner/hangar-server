@@ -11,6 +11,8 @@ export const config = {
   library: env.HANGAR_LIBRARY ?? '/library',
   cache: env.HANGAR_CACHE ?? '/cache',
   ingest: env.HANGAR_INGEST ?? '/ingest',
+  /** Where archived originals go (a NAS or drive mounted into the container). Empty: archiving is off. */
+  archive: env.HANGAR_ARCHIVE ?? '',
   data,
   uploads: join(data, 'uploads'),
   staging: join(data, 'staging'),

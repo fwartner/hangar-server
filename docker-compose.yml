@@ -42,8 +42,11 @@ services:
       HANGAR_ADMIN_EMAIL: ${HANGAR_ADMIN_EMAIL:-admin@hangar.local}
       HANGAR_ADMIN_PASSWORD: ${HANGAR_ADMIN_PASSWORD:-}
       HANGAR_ADMIN_RESET: ${HANGAR_ADMIN_RESET:-0}
+      # Archiving is on when HANGAR_ARCHIVE (a host folder) is set.
+      HANGAR_ARCHIVE: ${HANGAR_ARCHIVE:+/archive}
     volumes:
       - ${HANGAR_LIBRARY:-./data/library}:/library   # organized originals
       - ${HANGAR_INGEST:-./data/ingest}:/ingest      # drop card dumps here
       - ${HANGAR_CACHE:-./data/cache}:/cache         # posters + proxies (safe to delete)
+      - ${HANGAR_ARCHIVE:-./data/archive}:/archive   # archived originals (a NAS share or drive); used only when HANGAR_ARCHIVE is set
       - ./data/db:/data                              # upload staging, initial-admin.txt, secret.key (and the old hangar.db)

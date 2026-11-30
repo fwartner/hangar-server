@@ -100,7 +100,7 @@ export class LibraryController {
   @Get('assets/:id/original')
   async original(@CurrentUser() user: User, @Param('id') id: string, @Req() req: Request, @Res() res: Response) {
     const a = await this.file(user, id);
-    await sendFile(req, res, join(config.library, a.relPath), { download: a.fileName });
+    await sendFile(req, res, join(a.archived ? config.archive : config.library, a.relPath), { download: a.fileName });
   }
 }
 

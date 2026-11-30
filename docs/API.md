@@ -149,6 +149,18 @@ Deleting moves files to `.trash/` and removes the rows; every app drops them thr
 After `HANGAR_TRASH_DAYS` (30) days the Trash entry and its files are removed for good. A deleted shoot's
 share links come back when it is restored.
 
+## Archive (originals of finished projects)
+
+With `HANGAR_ARCHIVE` set (a NAS share or drive mounted into the container), a project's originals and sidecars move
+there and back on request, same relative paths. Proxies, posters, search and review stay; `GET /api/assets/:id/original`
+serves an archived original from the archive. Every original is copied, its copy's SHA-256 must match the clip's, and
+only then is the old file deleted. Clips carry `archived: true` (sync). Archived clips cannot go to the Trash (`409`).
+
+| | |
+| --- | --- |
+| `GET /api/projects/:id/archive` | Project managers: `{ enabled, archived, inLibrary, job: { action, state: running\|done\|failed, done, total, error } \| null }` |
+| `POST /api/projects/:id/archive` `{ action: "archive" \| "restore" }` | Starts moving (`202 { job }`); `409` when no archive is set up or a move is running. Starting again after a failure or a restart continues with the clips left |
+
 ## Uploads (resumable)
 
 1. `POST /api/uploads` `{ name, size, modifiedAt? }` → `{ id, offset }` (`modifiedAt`: the file's modification date, used as capture date when the file has none inside)

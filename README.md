@@ -62,6 +62,7 @@ clients and projects** and assign shoots.
 | `HANGAR_INGEST` | Copy card dumps here. Files are imported once they stop changing and moved into the library. Sidecars (`.SRT`, `.LRF`, Sony `M01.XML`) travel with their clip. |
 | `HANGAR_LIBRARY` | Organized originals: `year/date place/camera/file`. File names are never changed. |
 | `HANGAR_CACHE` | Posters and 1080p proxies. Safe to delete. |
+| `HANGAR_ARCHIVE` | Optional. Archived originals of finished projects (a NAS share or drive), same folder layout as the library. Proxies, posters and search stay. Empty: archiving is off. |
 | `./data/postgres` | The Postgres database. Back this up (`docker compose exec postgres pg_dump -U hangar hangar > hangar.sql`). |
 | `./data/db` | Upload staging and `initial-admin.txt`. |
 
