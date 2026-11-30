@@ -71,7 +71,7 @@ Shoot rules: a new shoot starts after a gap of `HANGAR_SHOOT_GAP_HOURS` (3) or w
 locations never leave the server.
 
 Recognised cameras: DJI drones (encoder tag, `.SRT` GPS, `.LRF` reused as proxy, D-Log M / D-Log / HLG from the `djmd` track), iPhone (make, model,
-location), Sony (`M01.XML`: model and S-Log/HLG), GoPro, and anything exiftool can read.
+location), Sony (`M01.XML`: model and S-Log/HLG), GoPro, and anything exiftool can read. RAW photos (DNG, ARW, CR2/CR3, NEF, RAF, RW2, ORF) get their poster from the JPEG preview the camera embedded, turned upright.
 
 ### Reach it from anywhere (Tailscale)
 

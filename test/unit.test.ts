@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { parseMeta, djiModel, djiColorMode, parseSonyXml, iso6709, srtGps, frameRate } from '../dist/import/probe.js';
+import { parseMeta, djiModel, djiColorMode, pickPreview, parseSonyXml, iso6709, srtGps, frameRate } from '../dist/import/probe.js';
 import { findShoot, shootFolder, cameraFolder, safeName, km } from '../dist/import/organize.js';
 import { buildFcpxml, frameDuration } from '../dist/resolve/fcpxml.js';
 import { moveOriginal } from '../dist/archive/archive.module.js';
@@ -53,6 +53,16 @@ test('DJI clip: D-Log M from the djmd protobuf track beats the stream tag', () =
     format: { tags: { encoder: 'DJI Mavic4 Pro L3B' } } };
   assert.equal(parseMeta(probe, { fileName: 'DJI_0001.MP4', mtime, djmd: packet(19) }).colorProfile, 'D-Log M');
   assert.equal(parseMeta(probe, { fileName: 'DJI_0001.MP4', mtime, djmd: packet() }).colorProfile, 'Rec.709');
+});
+
+test('RAW photos: the biggest embedded JPEG wins, orientation turns it upright', () => {
+  const bin = (n: number) => `(Binary data ${n} bytes, use -b option to extract)`;
+  assert.deepEqual(pickPreview({ PreviewImage: bin(1_800_000), ThumbnailImage: bin(9000), JpgFromRaw: bin(4_200_000), Orientation: 1 }),
+    { tag: 'JpgFromRaw', filter: '' });
+  assert.deepEqual(pickPreview({ PreviewImage: bin(1_800_000), Orientation: 6 }), { tag: 'PreviewImage', filter: 'transpose=1,' });
+  assert.equal(pickPreview({ ThumbnailImage: bin(9000), Orientation: 8 }).filter, 'transpose=2,');
+  assert.equal(pickPreview({ OtherImage: bin(500_000), Orientation: 3 }).filter, 'hflip,vflip,');
+  assert.deepEqual(pickPreview({ Orientation: 1 }), { tag: null, filter: '' }, 'no preview: ffmpeg gets the file itself');
 });
 
 test('iPhone clip: Apple tags, local creation date and ISO 6709 location', () => {

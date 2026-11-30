@@ -13,7 +13,7 @@ import { touchShoot } from '../library/serialize';
 import { DbService, nextSeq } from '../prisma/db.service';
 import { SettingsService } from '../settings/settings.service';
 import { cameraFolder, defaultShootName, findShoot, placeFor, shootFolder } from './organize';
-import { type Meta, PHOTO_EXT, VIDEO_EXT, probeFile } from './probe';
+import { type Meta, PHOTO_EXT, RAW_EXT, VIDEO_EXT, probeFile, rawPreview } from './probe';
 import { moveFile, posterPath, proxyPath, sha256, sidecarsOf, uniquePath } from './files';
 
 const run = promisify(execFile);
@@ -141,8 +141,11 @@ export class ImportService implements OnApplicationBootstrap, OnModuleDestroy {
   private async makeDerivatives(id: string, file: string, meta: Meta, sidecars: string[]) {
     await mkdir(join(config.cache, id), { recursive: true });
     const at = meta.duration ? Math.min(meta.duration * 0.3, 10).toFixed(2) : '0';
-    const poster = await run('ffmpeg', ['-v', 'error', '-y', ...(meta.kind === 'video' ? ['-ss', at] : []), '-i', file,
-      '-frames:v', '1', '-vf', 'scale=640:-2', '-q:v', '4', posterPath(config, id)]).then(() => true, () => false);
+    const raw = RAW_EXT.has(extname(file).toLowerCase())
+      ? await rawPreview(file, join(config.cache, id, 'preview.jpg')).catch((e) => { console.error('raw preview', file, e); return null; }) : null;
+    const poster = await run('ffmpeg', ['-v', 'error', '-y', ...(meta.kind === 'video' ? ['-ss', at] : []), ...(raw ? ['-noautorotate'] : []), '-i', raw?.path ?? file,
+      '-frames:v', '1', '-vf', `${raw?.filter ?? ''}scale=640:-2`, '-q:v', '4', posterPath(config, id)]).then(() => true, () => false);
+    if (raw) await unlink(raw.path).catch(() => {});
     let proxy = false;
     if (meta.kind === 'video') {
       const lrf = sidecars.find((s) => /\.(lrf|lrv)$/i.test(s));
