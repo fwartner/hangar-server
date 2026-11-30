@@ -129,6 +129,8 @@ Asset = {
 | Method | Path | Body / Query | Returns |
 |---|---|---|---|
 | PATCH | `/api/shoots/:id` | `{ name?, tags?, notes?, projectId? }` (editor; moving needs editor in the target team, `null` = Inbox) | Shoot |
+| POST | `/api/shoots/:id/merge` | `{ from: [shootId] }` (editor here, delete rights on the others; same project only, else `409`) | Shoot. Clips move in, the others are deleted (tombstones) with their share links; files stay where they are |
+| POST | `/api/shoots/:id/split` | `{ assetIds, name? }` (editor; at least one clip stays) | `201` new Shoot in the same project and folder; time ranges of both refit |
 | PATCH | `/api/assets/:id` | `{ rating?, rejected?, notes?, tags?, markers? }` | Asset |
 | GET | `/api/assets/:id/poster.jpg` | – | JPEG (640 px wide) |
 | GET | `/api/assets/:id/proxy.mp4` | – | H.264 1080p MP4, supports `Range` |
