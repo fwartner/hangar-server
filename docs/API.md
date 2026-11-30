@@ -53,7 +53,7 @@ env, secret?, options?, min?, max?, multiline?, hint?, updatedAt, updatedBy }`. 
 |---|---|
 | workspace | `workspace.name`, `workspace.publicUrl` (`HANGAR_PUBLIC_URL`), `workspace.logo` (https or data:image URL), `workspace.accentColor`, `workspace.emailLanguage` (`en`\|`de`), `workspace.businessAddress` |
 | storage | `storage.freePath` (`HANGAR_FREE_PATH`, empty = library), `storage.trashDays` (`HANGAR_TRASH_DAYS`) |
-| import | `import.shootGapHours` (`HANGAR_SHOOT_GAP_HOURS`), `import.shootGapKm` (`HANGAR_SHOOT_GAP_KM`), `import.proxyHeight` (`HANGAR_PROXY_HEIGHT`), `import.concurrency` (`HANGAR_IMPORT_CONCURRENCY`), `import.ingestSettleSeconds` (`HANGAR_INGEST_SETTLE`), `import.webdavAddress`, `import.smbAddress` (display only) |
+| import | `import.shootGapHours` (`HANGAR_SHOOT_GAP_HOURS`), `import.shootGapKm` (`HANGAR_SHOOT_GAP_KM`), `import.proxyHeight` (`HANGAR_PROXY_HEIGHT`), `import.concurrency` (`HANGAR_IMPORT_CONCURRENCY`), `import.ingestSettleSeconds` (`HANGAR_INGEST_SETTLE`), `import.sceneSearch` (`HANGAR_SCENE_SEARCH`), `import.webdavAddress`, `import.smbAddress` (display only) |
 | uploads | `uploads.maxFileGb` (0 = no limit; bigger uploads get 413) |
 | shares | `shares.expiryDays` (default when `expiresDays` is not sent), `shares.requirePassword`, `shares.allowDownloads` (off: every link is view-only), `shares.watermark` |
 | security | `security.sessionDays`, `security.passwordMinLength` |
@@ -218,6 +218,12 @@ Example for Claude Code: `claude mcp add --transport http hangar https://hangar.
 `GET /api/search?q=&projectId=&cameraModel=&from=&to=&rating=&limit=50` → `{ shoots: [Shoot & { matched }], clips: [Asset & { shootName, moments }] }`.
 Full-text, prefix matching ("alst" finds "Alster"), over shoot name, place, tags and notes, and clip file name, camera, codec,
 tags, notes and comment text. Best match first; only what the user can see. `projectId=inbox` = shoots without a project.
+
+**Scene search**: clips whose picture matches the words ("sunset over the harbour", "a man with glasses") come after
+the text matches, closest first, with a `picture` moment at the best frame. The server finds them with CLIP
+(`Xenova/clip-vit-base-patch32`, on the server's CPU, shipped in the image): in the background it looks at a frame
+every 5 s of each proxy (at most 60 per clip) and at each photo's poster. Setting `import.sceneSearch` turns the
+background indexing off; clips indexed before stay searchable.
 
 ### Speech and picture index
 

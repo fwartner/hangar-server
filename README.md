@@ -70,6 +70,10 @@ Shoot rules: a new shoot starts after a gap of `HANGAR_SHOOT_GAP_HOURS` (3) or w
 `HANGAR_SHOOT_GAP_KM` (5 km) away. Place names come from an offline city list baked into the image;
 locations never leave the server.
 
+Scene search: search finds clips by what they show, in your own words ("drone over a harbour at sunset"). A CLIP
+model in the image looks at every clip in the background, on the server's CPU (about 0.2 s per frame, a frame every
+5 s); nothing leaves the server. Off with `HANGAR_SCENE_SEARCH=0` (or in Settings) on a slow NAS.
+
 Recognised cameras: DJI drones (encoder tag, `.SRT` GPS, `.LRF` reused as proxy, D-Log M / D-Log / HLG from the `djmd` track), iPhone (make, model,
 location), Sony (`M01.XML`: model and S-Log/HLG), GoPro, and anything exiftool can read. RAW photos (DNG, ARW, CR2/CR3, NEF, RAF, RW2, ORF) get their poster from the JPEG preview the camera embedded, turned upright.
 

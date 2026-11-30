@@ -32,7 +32,7 @@ before(async () => {
   server = spawn(process.execPath, ['dist/main.js'], {
     env: { ...process.env, DATABASE_URL: db.url, PORT: String(port), HANGAR_DATA: join(dir, 'data'), HANGAR_LIBRARY: join(dir, 'library'),
       HANGAR_CACHE: join(dir, 'cache'), HANGAR_INGEST: join(dir, 'ingest'), HANGAR_ADMIN_EMAIL: 'admin@example.com', HANGAR_ADMIN_PASSWORD: pw,
-      HANGAR_PUBLIC_URL: '', HANGAR_SECRET_KEY: '', HANGAR_MCP: '' },
+      HANGAR_PUBLIC_URL: '', HANGAR_SECRET_KEY: '', HANGAR_MCP: '', HANGAR_SCENE_SEARCH: '0' },
     stdio: ['ignore', 'inherit', 'inherit'],
   });
   for (let i = 0; i < 150; i++) { if (await fetch(`${base}/api/health`).then((r) => r.ok, () => false)) return; await sleep(100); }

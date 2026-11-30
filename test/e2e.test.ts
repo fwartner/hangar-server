@@ -44,7 +44,7 @@ before(async () => {
   server = spawn(process.execPath, ['dist/main.js'], {
     env: { ...process.env, DATABASE_URL: db.url, PORT: String(port), HANGAR_DATA: join(dir, 'data'), HANGAR_LIBRARY: join(dir, 'library'), HANGAR_ARCHIVE: join(dir, 'archive'),
       HANGAR_CACHE: join(dir, 'cache'), HANGAR_INGEST: join(dir, 'ingest'), HANGAR_CITIES: join(dir, 'cities.txt'),
-      HANGAR_INGEST_SETTLE: '0', HANGAR_PUBLIC_URL: 'https://hangar.test',
+      HANGAR_INGEST_SETTLE: '0', HANGAR_PUBLIC_URL: 'https://hangar.test', HANGAR_SCENE_SEARCH: '0',
       HANGAR_ADMIN_EMAIL: 'admin@example.com', HANGAR_ADMIN_PASSWORD: ownerPw },
     stdio: ['ignore', 'inherit', 'inherit'],
   });

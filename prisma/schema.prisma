@@ -237,6 +237,7 @@ model Asset {
   /// The original (and its sidecars) is in the archive folder at the same relPath, not in the library.
   archived     Boolean  @default(false)
   analysis     AssetAnalysis?
+  scenes       AssetScenes?
   seq          Int
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
@@ -261,6 +262,21 @@ model AssetAnalysis {
   updatedAt  DateTime @updatedAt @map("updated_at")
 
   @@map("asset_analysis")
+}
+
+/// What a clip shows, for scene search: CLIP image embeddings of frames from its proxy.
+model AssetScenes {
+  assetId   String   @id @map("asset_id")
+  asset     Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  /// Which model made them; another model re-indexes.
+  model     String
+  /// Frame times in seconds, one per vector.
+  times     Float[]
+  /// Unit-length float32 vectors, one after another.
+  vectors   Bytes
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("asset_scenes")
 }
 
 /// A viewing LUT (.cube) for one colour profile ("S-Log3", "D-Log M"): the apps show that footage as Rec.709 with it.

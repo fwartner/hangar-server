@@ -1,9 +1,10 @@
 import { Controller, Get, Module, Query } from '@nestjs/common';
 import { CurrentUser } from '../auth/auth.guard';
 import type { Prisma } from '../generated/prisma/client';
-import { moments, type Label, type Segment } from '../analysis/analysis.module';
+import { moments, type Label, type Moment, type Segment } from '../analysis/analysis.module';
 import { assetsJson, shootsJson } from '../library/serialize';
 import { PermissionsService, type User } from '../permissions/permissions.service';
+import { ScenesModule, ScenesService } from '../scenes/scenes.module';
 import { DbService } from '../prisma/db.service';
 
 /** Words of the query as a prefix tsquery: "alster sun" → "alster:* & sun:*". */
@@ -12,17 +13,22 @@ export function toTsQuery(q: string) {
   return { words, ts: words.map((w) => `${w}:*`).join(' & ') };
 }
 
+/** Adds the best-matching frame as a "picture" moment (the apps already show and seek to those). */
+export const withScene = (m: Moment[], t: number | undefined, q: string): Moment[] =>
+  t === undefined || m.some((x) => x.kind === 'picture' && Math.abs(x.t - t) < 1) ? m
+    : [...m, { t, kind: 'picture' as const, text: q.trim() }].sort((a, b) => a.t - b.t).slice(0, 5);
+
 const date = (v?: string) => (v && !Number.isNaN(Date.parse(v)) ? new Date(v) : undefined);
 
 /**
  * Full-text search over shoots (name, place, tags, notes) and clips (file name, camera, codec, tags, notes, comments,
- * and what was said or seen in them when a Mac indexed them).
+ * and what was said or seen in them when a Mac indexed them), plus scene search: clips whose picture matches the words (CLIP).
  * Ranks every row, then applies the user's visibility and the filters through Prisma, so nothing hidden leaks.
  */
 // ponytail: tsvectors are computed per query (no index); add a stored tsvector column + GIN index past ~100k clips.
 @Controller('api/search')
 export class SearchController {
-  constructor(private readonly db: DbService, private readonly perms: PermissionsService) {}
+  constructor(private readonly db: DbService, private readonly perms: PermissionsService, private readonly scenes: ScenesService) {}
 
   @Get()
   async search(@CurrentUser() user: User, @Query() q: Record<string, string | undefined>) {
@@ -47,6 +53,10 @@ export class SearchController {
       ]);
       shootIds = s.map((r) => r.id); clipIds = a.map((r) => r.id);
     }
+    // Scene matches come after the text matches; a broken model never breaks search.
+    const scenes = ts ? await this.scenes.search(q.q!).catch((e) => { console.error('scene search', e); return []; }) : [];
+    const seen = new Map(scenes.map((h) => [h.assetId, h.t]));
+    if (clipIds) clipIds = [...new Set([...clipIds, ...scenes.map((h) => h.assetId)])];
     const rank = (ids?: string[]) => (ids ? new Map(ids.map((id, i) => [id, i])) : null);
     const sr = rank(shootIds), cr = rank(clipIds);
 
@@ -68,10 +78,10 @@ export class SearchController {
     const found = new Map((await this.db.assetAnalysis.findMany({ where: { assetId: { in: pickClips.map((c) => c.id) } } }))
       .map((r) => [r.assetId, moments(r.transcript as Segment[], r.labels as Label[], words)]));
     const clipOut = (await assetsJson(this.db, pickClips.map(({ shoot, ...a }) => a)))
-      .map((a) => ({ ...a, shootName: names.get(a.id) ?? '', moments: found.get(a.id) ?? [] }));
+      .map((a) => ({ ...a, shootName: names.get(a.id) ?? '', moments: withScene(found.get(a.id) ?? [], seen.get(a.id), q.q ?? '') }));
     return { shoots: shootOut, clips: clipOut };
   }
 }
 
-@Module({ controllers: [SearchController] })
+@Module({ imports: [ScenesModule], controllers: [SearchController] })
 export class SearchModule {}

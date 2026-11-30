@@ -265,3 +265,24 @@ test('archive: a copy that does not match the clip\'s SHA-256 leaves the origina
   assert.ok(committed && existsSync(join(arc, '2026/shoot/C0001M01.XML')) && !existsSync(join(lib, '2026/shoot/C0001.MP4')), 'sidecars move along');
 });
 
+
+test('scene search: best frame per clip, only clips close to the best match', async () => {
+  const { bestFrames, frameStep, unit } = await import('../dist/scenes/scenes.module.js');
+  const { withScene } = await import('../dist/search/search.module.js');
+  const vec = (...head: number[]) => unit([...head, ...new Array(512 - head.length).fill(0)]);
+  const bytes = (...vs: Float32Array[]) => new Uint8Array(Buffer.concat(vs.map((v) => Buffer.from(v.buffer))));
+  const text = vec(1, 0);
+  const hits = bestFrames(text, [
+    { assetId: 'a', times: [0, 5, 10], vectors: bytes(vec(0, 1), vec(1, 0.1), vec(0, 1)) }, // match at 5 s
+    { assetId: 'b', times: [0], vectors: bytes(vec(1, 0.4)) }, // weaker (0.93 vs 0.99), inside the 0.1 margin
+    { assetId: 'c', times: [0], vectors: bytes(vec(0, 1)) }, // unrelated
+    { assetId: 'd', times: [], vectors: new Uint8Array() }, // a clip without readable frames
+  ], 0.2, 0.1);
+  assert.deepEqual(hits.map((h: any) => [h.assetId, h.t]), [['a', 5], ['b', 0]]);
+  assert.deepEqual(bestFrames(text, [{ assetId: 'c', times: [0], vectors: bytes(vec(0, 1)) }]), [], 'below the floor');
+  assert.equal(frameStep(30), 5);
+  assert.equal(frameStep(null), 5);
+  assert.equal(frameStep(600), 10);
+  assert.deepEqual(withScene([{ t: 9, kind: 'speech', text: 'hi' }], 3, ' dog '), [{ t: 3, kind: 'picture', text: 'dog' }, { t: 9, kind: 'speech', text: 'hi' }]);
+  assert.equal(withScene([{ t: 3.4, kind: 'picture', text: 'dog' }], 3, 'dog').length, 1, 'no duplicate of a label moment');
+});
