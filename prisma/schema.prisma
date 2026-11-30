@@ -185,7 +185,7 @@ model Shoot {
   endAt       DateTime @map("end_at")
   lat         Float?
   lon         Float?
-  /// Library folder relative to HANGAR_LIBRARY; never changes after import.
+  /// Library folder relative to HANGAR_LIBRARY (and HANGAR_ARCHIVE); renaming the shoot moves its files to a new one.
   folder      String
   tags        Json     @default("[]")
   notes       String   @default("")

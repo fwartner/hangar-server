@@ -223,6 +223,43 @@ test('split clips into a new shoot and merge shoots back; files stay put', async
   assert.ok(existsSync(join(dir, 'library', phone.relPath)), 'the file never moved');
 });
 
+test('renaming a shoot moves its files and sidecars into a matching folder', async () => {
+  token = admin;
+  const all = await (await api('/api/sync?since=0')).json();
+  const nov = all.shoots.find((s: any) => s.startAt.startsWith('2026-11-05'));
+  const phone = all.assets.find((a: any) => a.fileName === 'IMG_8018.MOV');
+  const drone = all.assets.find((a: any) => a.fileName === 'DJI_0830.MP4');
+  const lib = (rel: string) => join(dir, 'library', rel);
+  const rename = async (id: string, name: string) => (await api(`/api/shoots/${id}`, { method: 'PATCH', json: { name } })).json();
+  const clip = async (id: string) => (await (await api('/api/sync?since=0')).json()).assets.find((a: any) => a.id === id);
+
+  // a split-off shoot shares the folder; renaming it moves only its own clips
+  const split = await (await api(`/api/shoots/${nov.id}/split`, { method: 'POST', json: { assetIds: [phone.id] } })).json();
+  const renamed = await rename(split.id, 'Golden hour');
+  assert.equal(renamed.folder, '2026/2026-11-05 Golden hour');
+  const moved = await clip(phone.id);
+  assert.equal(moved.relPath, '2026/2026-11-05 Golden hour/Apple iPhone 17 Pro/IMG_8018.MOV');
+  assert.ok(existsSync(lib(moved.relPath)) && !existsSync(lib(phone.relPath)));
+  assert.ok(!existsSync(join(lib(phone.relPath), '..')), 'the empty camera folder is gone');
+  assert.equal((await clip(drone.id)).relPath, drone.relPath, 'clips of the other shoot stay');
+  assert.equal((await api(`/api/assets/${phone.id}/original`)).status, 200);
+
+  // merged back and renamed: every clip, merged-in ones too, ends up in the new folder with its sidecars
+  await api(`/api/shoots/${nov.id}/merge`, { method: 'POST', json: { from: [split.id] } });
+  assert.equal((await rename(nov.id, 'Alster')).folder, '2026/2026-11-05 Alster');
+  const [d, p] = [await clip(drone.id), await clip(phone.id)];
+  assert.ok(d.relPath.startsWith('2026/2026-11-05 Alster/') && p.relPath.startsWith('2026/2026-11-05 Alster/'));
+  assert.ok(existsSync(lib(d.relPath)) && existsSync(lib(d.relPath.replace('.MP4', '.SRT'))), 'sidecar moved along');
+  assert.ok(!existsSync(join(dir, 'library', '2026/2026-11-05 Hamburg')) && !existsSync(join(dir, 'library', '2026/2026-11-05 Golden hour')));
+
+  // a tag edit moves nothing; renaming back restores the original paths
+  await api(`/api/shoots/${nov.id}`, { method: 'PATCH', json: { tags: ['coast'] } });
+  assert.equal((await clip(drone.id)).relPath, d.relPath);
+  await rename(nov.id, 'Hamburg');
+  assert.equal((await clip(drone.id)).relPath, drone.relPath);
+  assert.equal((await clip(phone.id)).relPath, phone.relPath);
+});
+
 test('teams, clients, projects and who sees what', async () => {
   token = admin;
   const all = await (await api('/api/sync?since=0')).json();
