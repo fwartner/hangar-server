@@ -11,7 +11,7 @@ export const VERSION = '0.4.0';
 export class AdminController {
   private readonly page = readFileSync(join(__dirname, 'admin.html'));
   private readonly files: Record<string, [Buffer, string]> = Object.fromEntries([['app.js', 'text/javascript; charset=utf-8'], ['tool.js', 'text/javascript; charset=utf-8'],
-    ['sans-latin.woff2', 'font/woff2'], ['sans-latin-ext.woff2', 'font/woff2']].map(([f, t]) => [f, [readFileSync(join(__dirname, f)), t]]));
+    ...['geist-latin', 'geist-latin-ext', 'geist-mono-latin', 'geist-mono-latin-ext'].map((f) => [`${f}.woff2`, 'font/woff2'])].map(([f, t]) => [f, [readFileSync(join(__dirname, f)), t]]));
   constructor(private readonly settings: SettingsService) {}
 
   @Get('api/health')

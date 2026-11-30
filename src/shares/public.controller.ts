@@ -14,32 +14,33 @@ import { DbService } from '../prisma/db.service';
 import { SettingsService } from '../settings/settings.service';
 
 export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-export const CSS = `@font-face{font-family:'Source Sans 3';font-style:normal;font-weight:200 900;font-display:swap;src:url(/admin/sans-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
-@font-face{font-family:'Source Sans 3';font-style:normal;font-weight:200 900;font-display:swap;src:url(/admin/sans-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1E00-1E9F,U+20A0-20AB,U+20AD-20C0,U+2C60-2C7F,U+A720-A7FF}
-/* Edit bay for client pages: the footage on graphite, metadata in mono, square corners. Buttons take the workspace's own colour. */
-:root{color-scheme:dark;--page:#0E0E10;--surface:#151517;--line:#2A2A2F;--row:#1C1C1F;--fill:#232327;--input:#3A3A40;--text:#EDEDEF;--body:#BEBEC4;--dim:#86868E;--ok:#3DCB8B;--mono:ui-monospace,'SF Mono','JetBrains Mono',Menlo,Consolas,monospace;--shadow:0 12px 32px rgba(0,0,0,.5)}
-*{box-sizing:border-box}html{background:var(--page)}body{margin:0;background:var(--page);color:var(--text);font:400 15px/1.5 'Source Sans 3','Source Sans Pro',-apple-system,BlinkMacSystemFont,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-.n{font-family:var(--mono);font-size:.9em;font-variant-numeric:tabular-nums}a{color:var(--text);text-decoration-color:var(--accent);text-decoration-thickness:1px;text-underline-offset:3px}a:hover{color:var(--accent)}
-header{min-height:56px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 32px;border-bottom:1px solid var(--line)}
-.logo{height:28px;max-width:160px;object-fit:contain;border-radius:2px;display:block}.mark{width:28px;height:28px;border-radius:2px;background:var(--accent);color:var(--on);display:grid;place-items:center;font-weight:800;font-size:11px;flex:none}
-.org{font-weight:600;font-size:15px;flex:1}.until{font:400 11px/1 var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}
-main{max-width:1320px;margin:0 auto;padding:32px 32px 56px}h1{font-size:28px;font-weight:600;line-height:34px;margin:0;letter-spacing:-.01em;text-wrap:balance}
-.meta{color:var(--dim);margin:6px 0 28px;font:400 12px/1.5 var(--mono);text-transform:uppercase;letter-spacing:.05em}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:24px 12px}
-figure{margin:0;position:relative}.wm{position:absolute;inset:0 0 auto 0;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;pointer-events:none;font:600 18px var(--mono);color:rgba(255,255,255,.4);transform:rotate(-12deg)}
-video,img.still{width:100%;aspect-ratio:16/9;object-fit:cover;background:#000;display:block;border-radius:2px;box-shadow:0 0 0 1px var(--line)}
-figcaption{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-top:8px;font-size:14px}
-figcaption b{font-weight:600;overflow-wrap:anywhere}figcaption small{display:block;font:400 11px/1.6 var(--mono);color:var(--dim)}figcaption a{font-weight:600;font-size:13px;white-space:nowrap}
-footer{padding:24px 32px 32px;text-align:center;font:400 11px/1.6 var(--mono);color:var(--dim);white-space:pre-line;border-top:1px solid var(--line)}
+export const CSS = `@font-face{font-family:'Geist';font-style:normal;font-weight:100 900;font-display:swap;src:url(/admin/geist-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Geist';font-style:normal;font-weight:100 900;font-display:swap;src:url(/admin/geist-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1E00-1E9F,U+20A0-20AB,U+20AD-20C0,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'Geist Mono';font-style:normal;font-weight:100 900;font-display:swap;src:url(/admin/geist-mono-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+2000-206F}
+/* Pixel & Process design system v6 for client pages: white page, plain greys, Geist, 6/8 px radii. Buttons take the workspace's own colour. */
+:root{color-scheme:light;--page:#ffffff;--surface:#ffffff;--subtle:#fafafa;--line:#ebebeb;--row:#ebebeb;--fill:#f5f5f5;--input:#e0e0e0;--text:#171717;--body:#3f3f3f;--dim:#666666;--ok:#2f9e5b;--mono:'Geist Mono',ui-monospace,'SF Mono',Menlo,monospace;--shadow:0 8px 24px rgba(0,0,0,.08),0 1px 3px rgba(0,0,0,.06)}
+*{box-sizing:border-box}html{background:var(--page)}body{margin:0;background:var(--page);color:var(--text);font:400 14px/1.5 'Geist',ui-sans-serif,system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+.n{font-family:var(--mono);font-size:12px;font-variant-numeric:tabular-nums}a{color:var(--text);text-underline-offset:2px}a:hover{color:var(--dim)}
+header{min-height:52px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 32px;border-bottom:1px solid var(--line)}
+.logo{height:24px;max-width:160px;object-fit:contain;border-radius:6px;display:block}.mark{width:24px;height:24px;border-radius:6px;background:var(--accent);color:var(--on);display:grid;place-items:center;font-weight:700;font-size:11px;flex:none}
+.org{font-weight:600;font-size:14px;flex:1}.until{font-size:12px;color:var(--dim)}
+main{max-width:1320px;margin:0 auto;padding:32px 32px 56px}h1{font-size:24px;font-weight:600;line-height:32px;margin:0;letter-spacing:-.015em;text-wrap:balance}
+.meta{color:var(--dim);margin:4px 0 28px;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:24px 16px}
+figure{margin:0;position:relative}.wm{position:absolute;inset:0 0 auto 0;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;pointer-events:none;font-weight:600;font-size:20px;color:rgba(255,255,255,.45);transform:rotate(-12deg)}
+video,img.still{width:100%;aspect-ratio:16/9;object-fit:cover;background:#000;display:block;border-radius:8px}
+figcaption{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-top:8px;font-size:13px}
+figcaption b{font-weight:500;overflow-wrap:anywhere}figcaption small{display:block;font-size:12px;color:var(--dim)}figcaption a{font-weight:500;font-size:13px;white-space:nowrap}
+footer{padding:24px 32px 32px;text-align:center;font-size:12px;color:var(--dim);white-space:pre-line}
 .lock{min-height:calc(100vh - 80px);display:flex;align-items:center;justify-content:center;padding:40px 16px;background:none}
-.lock form{width:100%;max-width:420px;padding:32px;border-radius:4px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);display:flex;flex-direction:column;gap:18px}
-.lock .who{display:flex;align-items:center;gap:10px;font-weight:600}.lock h1{font-size:24px;line-height:30px}.lock p{margin:0;color:var(--body)}
-label{display:flex;flex-direction:column;gap:6px;font:400 11px/1.4 var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}label>*{font-family:'Source Sans 3','Source Sans Pro',system-ui,sans-serif;text-transform:none;letter-spacing:0}label:has(>[type=checkbox]){font:400 13px/1.4 'Source Sans 3','Source Sans Pro',system-ui,sans-serif;text-transform:none;letter-spacing:0;color:var(--body)}
-input{font:inherit;font-size:15px;height:34px;padding:0 10px;border-radius:3px;border:1px solid var(--input);background:var(--page);color:var(--text);outline:none}
-input:focus{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
-button{font:inherit;font-size:14px;height:34px;padding:0 16px;border:1px solid var(--accent);border-radius:3px;background:var(--accent);color:var(--on);font-weight:600;cursor:pointer}button:hover{filter:brightness(1.1)}button:active{transform:translateY(1px)}
+.lock form{width:100%;max-width:400px;padding:28px;border-radius:10px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);display:flex;flex-direction:column;gap:16px}
+.lock .who{display:flex;align-items:center;gap:8px;font-weight:600}.lock h1{font-size:20px;line-height:28px}.lock p{margin:0;color:var(--dim)}
+label{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:500;color:var(--text)}label:has(>[type=checkbox]){font-weight:400;font-size:13px;color:var(--body)}
+input{font:inherit;font-size:14px;height:34px;padding:0 10px;border-radius:6px;border:1px solid var(--input);background:var(--surface);color:var(--text);outline:none}
+input:focus{border-color:var(--text);box-shadow:0 0 0 3px rgba(23,23,23,.08)}
+button{font:inherit;font-size:13px;height:32px;padding:0 12px;border:1px solid var(--accent);border-radius:6px;background:var(--accent);color:var(--on);font-weight:500;cursor:pointer}button:hover{filter:brightness(1.06)}button:active{transform:translateY(1px)}
 a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-@media (max-width:640px){header{padding:10px 16px}.until{flex-basis:100%}main{padding:20px 16px 40px}h1{font-size:24px;line-height:30px}.lock form{padding:24px}}`;
+@media (max-width:640px){header{padding:10px 16px}.until{flex-basis:100%}main{padding:20px 16px 40px}h1{font-size:20px;line-height:28px}.lock form{padding:20px}}`;
 export type Brand = { name: string; accent: string; address: string; logo: string };
 /** Readable text colour on the accent: dark on light accents, white on dark ones (WCAG relative luminance). */
 export const onAccent = (hex: string) => {
