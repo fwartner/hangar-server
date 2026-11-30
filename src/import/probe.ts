@@ -1,12 +1,14 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { readFile, stat } from 'node:fs/promises';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import { extname, basename } from 'node:path';
 
 const run = promisify(execFile);
 
 export const VIDEO_EXT = new Set(['.mp4', '.mov', '.mxf', '.mts', '.m4v', '.avi', '.insv', '.360']);
-export const PHOTO_EXT = new Set(['.jpg', '.jpeg', '.heic', '.dng', '.arw', '.cr3', '.nef', '.raf', '.png', '.tif', '.tiff']);
+/** Camera RAW: ffmpeg cannot develop these, so posters come from the JPEG preview the camera embedded. */
+export const RAW_EXT = new Set(['.dng', '.arw', '.cr2', '.cr3', '.nef', '.raf', '.rw2', '.orf']);
+export const PHOTO_EXT = new Set(['.jpg', '.jpeg', '.heic', '.png', '.tif', '.tiff', ...RAW_EXT]);
 /** Files that ride along with a clip of the same name instead of being imported on their own. */
 export const SIDECAR_EXT = new Set(['.srt', '.lrf', '.xml', '.thm', '.wav', '.lrv']);
 
@@ -159,6 +161,29 @@ export function srtGps(srt?: string) {
   const lat = srt.match(/latitude\s*:\s*([-\d.]+)/i)?.[1], lon = srt.match(/longitude\s*:\s*([-\d.]+)/i)?.[1];
   const g = lat && lon ? { lat: Number(lat), lon: Number(lon) } : null;
   return g && (g.lat || g.lon) ? g : null;
+}
+
+const PREVIEW_TAGS = ['JpgFromRaw', 'PreviewImage', 'OtherImage', 'ThumbnailImage'];
+
+/** From `exiftool -json -n` output: the biggest embedded JPEG's tag, and an ffmpeg filter that turns it upright. */
+export function pickPreview(info: Record<string, any>) {
+  const size = (v: unknown) => Number(String(v ?? '').match(/(\d+) bytes/)?.[1] ?? 0);
+  const tag = PREVIEW_TAGS.filter((t) => size(info[t]) > 0).sort((a, b) => size(info[b]) - size(info[a]))[0] ?? null;
+  // EXIF orientation of the RAW; the preview itself is stored as the sensor sees it. Mirrored ones (2, 4, 5, 7) are rare.
+  const upright: Record<number, string> = { 3: 'hflip,vflip,', 6: 'transpose=1,', 8: 'transpose=2,' };
+  return { tag, filter: upright[Number(info.Orientation)] ?? '' };
+}
+
+/** Writes the biggest JPEG preview of a RAW file to `out`. Null without exiftool or a preview. */
+export async function rawPreview(file: string, out: string) {
+  if (hasExiftool === undefined) hasExiftool = await run('exiftool', ['-ver']).then(() => true, () => false);
+  if (!hasExiftool) return null;
+  const { stdout } = await run('exiftool', ['-json', '-n', '-Orientation', ...PREVIEW_TAGS.map((t) => `-${t}`), file]);
+  const { tag, filter } = pickPreview(JSON.parse(stdout)[0] ?? {});
+  if (!tag) return null;
+  const jpeg = await run('exiftool', ['-b', `-${tag}`, file], { encoding: 'buffer', maxBuffer: 1 << 27 });
+  await writeFile(out, jpeg.stdout);
+  return { path: out, filter };
 }
 
 let hasExiftool: boolean | undefined;
