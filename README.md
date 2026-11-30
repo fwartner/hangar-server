@@ -70,7 +70,7 @@ Shoot rules: a new shoot starts after a gap of `HANGAR_SHOOT_GAP_HOURS` (3) or w
 `HANGAR_SHOOT_GAP_KM` (5 km) away. Place names come from an offline city list baked into the image;
 locations never leave the server.
 
-Recognised cameras: DJI drones (encoder tag, `.SRT` GPS, `.LRF` reused as proxy), iPhone (make, model,
+Recognised cameras: DJI drones (encoder tag, `.SRT` GPS, `.LRF` reused as proxy, D-Log M / D-Log / HLG from the `djmd` track), iPhone (make, model,
 location), Sony (`M01.XML`: model and S-Log/HLG), GoPro, and anything exiftool can read.
 
 ### Reach it from anywhere (Tailscale)
