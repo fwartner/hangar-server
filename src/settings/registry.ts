@@ -58,6 +58,8 @@ export const REGISTRY = {
     { env: 'HANGAR_IMPORT_CONCURRENCY', integer: true }),
   'import.ingestSettleSeconds': number('import', 'Ingest settle time (s)', 'Seconds a file in the ingest folder must stay unchanged before import.', 10, 0, 3600,
     { env: 'HANGAR_INGEST_SETTLE', integer: true }),
+  'import.sceneSearch': bool('import', 'Scene search', 'Looks at every clip with an AI model (CLIP, on this server) so search finds what is in the picture, in your own words. Uses CPU in the background.', true,
+    { env: 'HANGAR_SCENE_SEARCH' }),
   'import.webdavAddress': string('import', 'WebDAV ingest address', 'Shown to users as where to drop card dumps over WebDAV (display only).', '', { max: 300 }),
   'import.smbAddress': string('import', 'SMB ingest address', 'Shown to users as where to drop card dumps over SMB, e.g. smb://nas/ingest (display only).', '', { max: 300 }),
 
