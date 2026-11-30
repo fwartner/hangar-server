@@ -28,6 +28,8 @@ const CSS = `.file{display:flex;align-items:center;justify-content:space-between
 textarea{font:inherit;font-size:14px;min-height:72px;padding:8px 10px;border-radius:6px;border:1px solid var(--input);background:var(--surface);color:var(--text);resize:vertical;outline:none}textarea:focus{border-color:var(--accent)}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.ghost{background:var(--surface);color:var(--text);border:1px solid var(--input)}
 .decided{padding:10px 14px;border-radius:8px;background:color-mix(in srgb,var(--ok) 12%,transparent);color:var(--ok);font-weight:600}.decided.changes{background:var(--row);color:var(--text)}
+dialog{border:1px solid var(--line);border-radius:10px;padding:20px;width:min(380px,calc(100vw - 32px));box-shadow:var(--shadow);color:var(--text);background:var(--surface)}dialog::backdrop{background:rgba(23,23,23,.4)}
+dialog form{display:flex;flex-direction:column;gap:14px}dialog h2{font-size:15px;font-weight:600;margin:0 0 2px}dialog p{margin:0;color:var(--dim);font-size:13px}dialog .row{flex-direction:row-reverse;justify-content:flex-start}
 .msg{white-space:pre-line;color:var(--body);max-width:70ch;margin:0 0 24px}
 @media (max-width:900px){.dl{grid-template-columns:minmax(0,1fr)}}`;
 
@@ -174,7 +176,17 @@ async function post(path, body) {
   if (!r.ok) throw new Error(out.error || out.message || 'Something went wrong');
   return out;
 }
-function askName() { if (name) return name; const n = (prompt('Your name, so the team knows who wrote this') || '').trim(); if (n) { name = n; localStorage.setItem('hangar.reviewer', n); } return name; }
+// The reviewer's name, asked once in a modal (no browser prompt) and kept in localStorage. Resolves to '' when cancelled.
+const who = document.body.appendChild(document.createElement('dialog'));
+who.innerHTML = '<form method="dialog"><div><h2>Your name</h2><p>So the team knows who wrote this.</p></div><input name="n" autocomplete="name" required aria-label="Your name">'
+  + '<div class="row"><button value="ok">Continue</button><button class="ghost" value="" formnovalidate>Cancel</button></div></form>';
+function askName() {
+  if (name) return Promise.resolve(name);
+  return new Promise((done) => {
+    who.onclose = () => { const n = who.returnValue === 'ok' ? who.querySelector('input').value.trim() : ''; if (n) { name = n; localStorage.setItem('hangar.reviewer', n); } done(name); };
+    who.returnValue = ''; who.showModal(); who.querySelector('input').focus();
+  });
+}
 function draw() {
   const v = S.versions[vi], ids = v.assetIds, a = A(ids[Math.min(ai, ids.length - 1)]), latest = vi === S.versions.length - 1;
   const notes = v.notes.filter((n) => n.assetId === a.id);
@@ -191,11 +203,11 @@ function draw() {
   const vid = document.getElementById('v');
   if (vid) vid.ontimeupdate = () => { document.getElementById('now').textContent = clock(vid.currentTime); };
   document.getElementById('nf').onsubmit = async (e) => {
-    e.preventDefault(); const f = new FormData(e.target); if (!askName()) return;
+    e.preventDefault(); const f = new FormData(e.target); if (!(await askName())) return;
     try { const n = await post('/notes', { versionId: v.id, assetId: a.id, name, body: f.get('body'), timecode: f.get('at') && vid ? vid.currentTime : null }); v.notes.push(n); draw(); }
     catch (err) { document.getElementById('nerr').textContent = err.message; }
   };
-  const decide = async (decision) => { if (!askName()) return;
+  const decide = async (decision) => { if (!(await askName())) return;
     try { Object.assign(v, await post('/decision', { versionId: v.id, decision, name, note: document.getElementById('dnote').value })); draw(); }
     catch (err) { document.getElementById('derr').textContent = err.message; } };
   const ap = document.getElementById('approve'); if (ap) { ap.onclick = () => decide('approved'); document.getElementById('changes').onclick = () => decide('changes'); }
