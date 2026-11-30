@@ -23,6 +23,7 @@ nav{overflow-x:auto;scrollbar-width:none}nav::-webkit-scrollbar{display:none}
 .roll{margin:24px 0 10px;font:600 13px/20px var(--sans)}.roll span{font-weight:400;color:var(--dim)}
 .strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
 .strip a{display:flex;flex-direction:column;gap:4px;min-width:0;text-decoration:none;color:inherit;font:12px var(--mono)}
+.hit{display:flex;flex-direction:column;gap:4px;min-width:0}.strip a.moment{display:block;font:12px/1.4 var(--sans);color:var(--dim)}.strip a.moment:hover{color:var(--ink)}
 .strip a>span:not(.frame){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.strip a[aria-current=true] .frame{box-shadow:0 0 0 2px var(--amber)}
 .panel{background:var(--sheet);border:1px solid var(--hairline);border-radius:var(--radius-lg);padding:var(--space-4);display:flex;flex-direction:column;gap:12px}
 .panel+.panel{margin-top:12px}.panel h2{font:600 13px/20px var(--sans);color:var(--ink)}
@@ -63,9 +64,10 @@ function drawPick() {
   const bar = $('#pickBar'); if (!bar) return;
   const list = data.shoots.filter((s) => picked.has(s.id)), size = list.reduce((t, s) => t + (s.size || 0), 0), clips = list.reduce((t, s) => t + s.assetCount, 0);
   const one = new Set(list.map((s) => s.projectId)).size === 1 && list[0]?.projectId;
+  const mergeable = list.length > 1 && new Set(list.map((s) => s.projectId)).size === 1 && list.every((s) => canEdit(s) && canDelete(s));
   bar.innerHTML = list.length ? `<div class="pickbar"><b>${list.length} ${list.length === 1 ? 'shoot' : 'shoots'} selected</b><span class="dim n">${clips} clips, ${bytes(size)}</span><span style="flex:1"></span>
     <select id="pickMove" aria-label="Move to" style="width:auto;min-width:180px"><option value="">Move to…</option><option value="inbox">Inbox</option>${options(editableProjects())}</select>
-    <button class="btn primary" id="pickDeliver" ${one ? '' : 'disabled title="Pick shoots from one project"'}>Create delivery</button>
+    ${mergeable ? '<button class="btn" id="pickMerge">Merge</button>' : ''}<button class="btn primary" id="pickDeliver" ${one ? '' : 'disabled title="Pick shoots from one project"'}>Create delivery</button>
     ${list.every(canDelete) ? '<button class="btn danger" id="pickTrash">Move to Trash</button>' : ''}<button class="btn ghost" id="pickClear">Clear</button></div>` : '';
   document.querySelectorAll('.card').forEach((c) => c.classList.toggle('on', picked.has(c.querySelector('.pick')?.dataset.pick)));
   const mv = $('#pickMove'); if (mv) mv.onchange = () => mv.value && act(async () => {
@@ -80,6 +82,9 @@ document.addEventListener('click', async (e) => {
   if (b.id === 'pickTrash') { const list = data.shoots.filter((s) => picked.has(s.id));
     return ask(`Move ${list.length} ${list.length === 1 ? 'shoot' : 'shoots'} to the Trash? They disappear from every app and can be restored from the Trash.`)
       .then((ok) => ok && act(async () => { for (const s of list) await api('/api/shoots/' + s.id, { method: 'DELETE' }); picked.clear(); })); }
+  if (b.id === 'pickMerge') { const list = data.shoots.filter((s) => picked.has(s.id)).sort((x, y) => x.startAt.localeCompare(y.startAt)), [to, ...from] = list;
+    return ask(`Merge ${list.length} shoots into “${to.name}”? Their clips move into it. Share links of the other shoots stop working.`, 'Merge')
+      .then((ok) => ok && act(async () => { await api(`/api/shoots/${to.id}/merge`, { method: 'POST', json: { from: from.map((s) => s.id) } }); picked.clear(); })); }
   if (b.id === 'pickDeliver') { const list = data.shoots.filter((s) => picked.has(s.id));
     presetClips = data.assets.filter((a) => picked.has(a.shootId)).map((a) => a.id); presetProject = list[0].projectId;
     b.dataset.newdelivery = ''; }
@@ -151,8 +156,16 @@ function inspector(s, a) {
     <div class="rate" role="group" aria-label="Rating">${[1, 2, 3, 4, 5].map((n) => `<button ${edit ? '' : 'disabled'} data-rate="${a.id}|${n === a.rating ? 0 : n}" class="${n <= a.rating ? 'on' : ''}" aria-label="${n} ${n === 1 ? 'star' : 'stars'}">★</button>`).join('')}</div>
     ${edit ? `<label>Tags<input id="clipTags" value="${esc((a.tags || []).join(', '))}" placeholder="opener, skyline"></label>
       <label class="check"><input type="checkbox" id="clipReject" ${a.rejected ? 'checked' : ''}> Reject this clip</label>` : (a.tags || []).length ? `<p class="dim" style="margin:0">${esc(a.tags.join(', '))}</p>` : ''}
-    <a class="btn" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none" href="${media(a.id, 'original')}">Download original</a>`;
+    <a class="btn" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none" href="${media(a.id, 'original')}">Download original</a>
+    ${edit && data.assets.some((x) => x.shootId === s.id && x.capturedAt < a.capturedAt) ? `<button class="btn" data-split="${esc(a.id)}" title="This clip and every later one become a new shoot">Split shoot here</button>` : ''}`;
 }
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-split]'); if (!b) return;
+  const a = data.assets.find((x) => x.id === b.dataset.split), s = data.shoots.find((x) => x.id === a?.shootId); if (!s) return;
+  const later = data.assets.filter((x) => x.shootId === s.id && x.capturedAt >= a.capturedAt).map((x) => x.id);
+  modal({ title: `Split ${later.length} ${later.length === 1 ? 'clip' : 'clips'} into a new shoot`, input: `${s.name} 2`, ok: 'Split' }).then((name) => name && act(async () => {
+    const n = await api(`/api/shoots/${s.id}/split`, { method: 'POST', json: { assetIds: later, name } }); go('shoots/' + n.id); }));
+});
 
 let current = null; // { shoot, clip, comments }
 
@@ -249,7 +262,7 @@ pages.search = async () => {
   if (!r.shoots.length && !r.clips.length) return `<h1>Nothing found for “${esc(q)}”</h1><p class="dim">Try fewer or shorter words: “alst” finds Alster.</p>`;
   return `<div class="results"><h1>Results for “${esc(q)}”</h1>
     ${r.shoots.length ? `<h2>Shoots</h2><div class="cards">${r.shoots.map((s) => `<a class="card" href="#/shoots/${esc(s.id)}">${frame(poster(s.id))}<span><b>${esc(s.name)}</b><span class="sub n">${day(s.startAt)}, ${s.assetCount} clips</span></span></a>`).join('')}</div>` : ''}
-    ${r.clips.length ? `<h2>Clips</h2><div class="strip">${r.clips.map((a) => `<a href="#/shoots/${esc(a.shootId)}?clip=${esc(a.id)}">${frame(a, `<span class="len n">${len(a.duration)}</span>`)}<span class="n">${esc(a.fileName)}</span><span class="dim">${esc(a.shootName)}, ${esc(camName(a))}</span></a>`).join('')}</div>` : ''}</div>`;
+    ${r.clips.length ? `<h2>Clips</h2><div class="strip">${r.clips.map((a) => `<div class="hit"><a href="#/shoots/${esc(a.shootId)}?clip=${esc(a.id)}">${frame(a, `<span class="len n">${len(a.duration)}</span>`)}<span class="n">${esc(a.fileName)}</span><span class="dim">${esc(a.shootName)}, ${esc(camName(a))}</span></a>${(a.moments || []).map((m) => `<a class="moment" href="#/shoots/${esc(a.shootId)}?clip=${esc(a.id)}&t=${m.t}"><span class="tc">${clock(m.t)}</span> ${m.kind === 'speech' ? `“${esc(m.text)}”` : `Seen: ${esc(m.text)}`}</a>`).join('')}</div>`).join('')}</div>` : ''}</div>`;
 };
 document.addEventListener('submit', (e) => {
   if (e.target.id !== 'findForm') return;
