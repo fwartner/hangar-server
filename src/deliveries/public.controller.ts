@@ -15,19 +15,19 @@ import { DbService } from '../prisma/db.service';
 import { type Brand, esc, html, mark, page } from '../shares/public.controller';
 import { SettingsService } from '../settings/settings.service';
 
-const CSS = `.file{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px}.file span{display:flex;flex-direction:column;min-width:0}.file b{font-weight:500;overflow-wrap:anywhere}.file small{font-size:12px;color:var(--dim)}
+const CSS = `.file{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px}.file span{display:flex;flex-direction:column;min-width:0}.file b{font-weight:600;overflow-wrap:anywhere}.file small{font:400 11px/1.6 var(--mono);color:var(--dim)}
 .dl{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:28px;align-items:start}
-.tabs{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 20px}.tabs a{padding:8px 16px;border-radius:9999px;text-decoration:none;color:var(--body);font-size:14px;background:var(--fill)}
-.tabs a[aria-current=true]{background:var(--accent);color:var(--on);font-weight:600}
-.player video{width:100%;aspect-ratio:16/9;background:#000;border-radius:8px;display:block;border:1px solid var(--line)}
-.clips{display:flex;gap:10px;overflow-x:auto;padding:12px 0}.clips a{flex:none;width:150px;text-decoration:none;color:var(--body);font-size:12px}
-.clips img{width:150px;aspect-ratio:16/9;object-fit:cover;border-radius:6px;display:block;margin-bottom:4px;background:#000}.clips a[aria-current=true] img{outline:2px solid var(--accent);outline-offset:1px}
-.side{display:flex;flex-direction:column;gap:16px}.box{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:12px}
-.box h2{font-size:16px;margin:0}.note{border-top:1px solid var(--row);padding-top:10px;font-size:14px}.note:first-child{border-top:0;padding-top:0}
-.note b{font-weight:600}.note .team{font-size:12px;color:var(--dim)}.tc{border:0;background:var(--fill);border-radius:5px;padding:1px 6px;font:inherit;font-size:12px;cursor:pointer;height:auto;color:var(--text);font-weight:400}
-textarea{font:inherit;min-height:80px;padding:10px 12px;border-radius:4px;border:1.5px solid var(--input);background:var(--surface);color:var(--text);resize:vertical;outline:none}textarea:focus{border-color:var(--accent)}
-.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.ghost{background:transparent;color:var(--text);border:2px solid var(--text)}
-.decided{padding:12px 16px;border-radius:8px;background:color-mix(in srgb,var(--ok) 12%,transparent);color:var(--ok);font-weight:600}.decided.changes{background:var(--row);color:var(--text)}
+.tabs{display:flex;gap:20px;flex-wrap:wrap;margin:0 0 20px;border-bottom:1px solid var(--line)}.tabs a{padding:8px 0;margin-bottom:-1px;text-decoration:none;color:var(--dim);font:400 12px/1.4 var(--mono);text-transform:uppercase;letter-spacing:.06em;border-bottom:2px solid transparent}.tabs a:hover{color:var(--text)}
+.tabs a[aria-current=true]{color:var(--text);border-bottom-color:var(--accent)}
+.player video{width:100%;aspect-ratio:16/9;background:#000;border-radius:2px;display:block;box-shadow:0 0 0 1px var(--line)}
+.clips{display:flex;gap:8px;overflow-x:auto;padding:12px 0}.clips a{flex:none;width:150px;text-decoration:none;color:var(--dim);font:400 11px/1.4 var(--mono)}
+.clips img{width:150px;aspect-ratio:16/9;object-fit:cover;border-radius:2px;display:block;margin-bottom:4px;background:#000;box-shadow:0 0 0 1px var(--line)}.clips a[aria-current=true]{color:var(--text)}.clips a[aria-current=true] img{box-shadow:0 0 0 2px var(--accent)}
+.side{display:flex;flex-direction:column;gap:16px}.box{background:var(--surface);border:1px solid var(--line);border-radius:3px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.box h2{font:400 11px/1.4 var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--dim);margin:0}.note{border-top:1px solid var(--row);padding-top:10px;font-size:14px}.note:first-child{border-top:0;padding-top:0}
+.note b{font-weight:600}.note .team{font:400 10px/1 var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--accent)}.tc{border:0;background:color-mix(in srgb,var(--accent) 16%,transparent);border-radius:2px;padding:1px 5px;font:400 11px/1.5 var(--mono);cursor:pointer;height:auto;color:var(--accent)}
+textarea{font:inherit;font-size:14px;min-height:72px;padding:8px 10px;border-radius:3px;border:1px solid var(--input);background:var(--page);color:var(--text);resize:vertical;outline:none}textarea:focus{border-color:var(--accent)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.ghost{background:var(--fill);color:var(--text);border:1px solid var(--input)}
+.decided{padding:10px 14px;border-radius:3px;background:color-mix(in srgb,var(--ok) 12%,transparent);color:var(--ok);font-weight:600}.decided.changes{background:var(--row);color:var(--text)}
 .msg{white-space:pre-line;color:var(--body);max-width:70ch;margin:0 0 24px}
 @media (max-width:900px){.dl{grid-template-columns:minmax(0,1fr)}}`;
 
@@ -76,7 +76,7 @@ export class PublicDeliveryController {
       return html(res, 401, page(b, d.title, `<main class="lock" style="flex-direction:column;gap:16px"><form method="post" action="/d/${esc(d.token)}"><span class="who">${mark(b)}${esc(b.name)}</span>
       <div style="display:flex;flex-direction:column;gap:8px"><h1>${esc(d.title)}</h1><p>${sent ? 'If your address got this delivery, a six-digit code is on its way. It works for 15 minutes.' : `Enter the password from your email or from ${esc(b.name)}.`}</p></div>
       ${sent ? '<label>Code from the email<input name="code" required autofocus inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}"></label>' : '<label>Password<input type="password" name="password" required autofocus autocomplete="current-password"></label>'}<button>Open</button></form>
-      ${canMail && !sent ? `<form method="post" action="/d/${esc(d.token)}/code" style="background:none;border:0;box-shadow:none;padding:0 40px;gap:10px"><label>No password? Get a one-time code by email<input type="email" name="email" required autocomplete="email" placeholder="you@company.com"></label><button style="background:transparent;color:var(--text);border:2px solid var(--text)">Email me a code</button></form>` : ''}</main>`, { bare: true }));
+      ${canMail && !sent ? `<form method="post" action="/d/${esc(d.token)}/code" style="background:none;border:0;box-shadow:none;padding:0 40px;gap:10px"><label>No password? Get a one-time code by email<input type="email" name="email" required autocomplete="email" placeholder="you@company.com"></label><button class="ghost">Email me a code</button></form>` : ''}</main>`, { bare: true }));
     }
     if (!d.openedAt) await this.db.delivery.update({ where: { id: d.id }, data: { openedAt: new Date() } });
     const ids = [...new Set(d.versions.flatMap((v) => v.assetIds as string[]))];
