@@ -221,12 +221,10 @@ test('FCPXML: in and out points trim the clip and move it in the real-time layou
   assert.match(stacked, /lane="1" offset="50\/25s" start="50\/25s"/, 'stays at its real time of day');
 });
 
-test('web app: the page script, app.js, work.js and tool.js compile', () => {
-  const html = readFileSync('src/admin/admin.html', 'utf8');
-  const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
-  assert.ok(inline.length >= 1);
-  for (const [name, code] of [...inline.map((c, i) => [`admin.html script ${i + 1}`, c]), ['app.js', readFileSync('src/admin/app.js', 'utf8')], ['work.js', readFileSync('src/admin/work.js', 'utf8')], ['tool.js', readFileSync('src/admin/tool.js', 'utf8')]]) {
-    assert.doesNotThrow(() => new vm.Script(code, { filename: name }), name);
+test('web app: page.js, app.js, work.js and tool.js compile, and the page has no inline script', () => {
+  assert.doesNotMatch(readFileSync('src/admin/admin.html', 'utf8'), /<script>/);
+  for (const name of ['page.js', 'app.js', 'work.js', 'tool.js']) {
+    assert.doesNotThrow(() => new vm.Script(readFileSync(`src/admin/${name}`, 'utf8'), { filename: name }), name);
   }
 });
 

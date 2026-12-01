@@ -1,5 +1,5 @@
 /* Hangar web app: footage library, shoot page with proxy player, ratings and frame-accurate comments, search and
- * activity. Loaded after the inline script in admin.html and shares its globals (api, data, pages, render, go…). */
+ * activity. Loaded after page.js and shares its globals (api, data, pages, render, go…). */
 'use strict';
 document.head.insertAdjacentHTML('beforeend', `<style>
 .find input{height:30px;background:var(--sheet) no-repeat 10px 50%/16px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2386868E' stroke-width='1.5' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-4-4'/%3E%3C/svg%3E");padding-left:34px;font-size:13px}
