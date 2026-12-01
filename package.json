@@ -8,7 +8,7 @@
   },
   "scripts": {
     "generate": "prisma generate",
-    "build": "prisma generate && tsc -p tsconfig.build.json && cp src/admin/admin.html src/admin/app.js src/admin/tool.js src/admin/*.woff2 dist/admin/",
+    "build": "prisma generate && tsc -p tsconfig.build.json && cp src/admin/admin.html src/admin/page.js src/admin/app.js src/admin/work.js src/admin/tool.js src/admin/*.woff2 dist/admin/",
     "start": "node dist/main.js",
     "test": "npm run build && sh scripts/test-db.sh node --disable-warning=ExperimentalWarning --test --test-concurrency=1 test/*.test.ts",
     "migrate:sqlite": "node --disable-warning=ExperimentalWarning scripts/migrate-sqlite.ts"

@@ -1,5 +1,5 @@
 /* Hangar web app, the hands-on layer: skim posters, a multicam day timeline, keyboard review, a Cmd-K palette,
- * drag shoots onto projects and drop files to upload. Loaded after app.js; shares its globals. */
+ * drag shoots onto projects and drop files to upload. Loaded after app.js and work.js; shares their globals. */
 'use strict';
 document.head.insertAdjacentHTML('beforeend', `<style>
 .frame[data-skim]{cursor:ew-resize}.frame .skim{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
