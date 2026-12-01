@@ -391,6 +391,9 @@ test('teams, clients, projects and who sees what', async () => {
   assert.match(await page.text(), /<script src="\/admin\/app.js"><\/script>/);
   assert.equal(app.headers.get('content-type'), 'text/javascript; charset=utf-8');
   assert.match(await app.text(), /pages\.search = /);
+  const work = await fetch(`${base}/admin/work.js`);
+  assert.equal(work.headers.get('content-type'), 'text/javascript; charset=utf-8');
+  assert.match(await work.text(), /pages\.board = /);
 });
 
 test('delete footage to the Trash, restore it, purge it, and who may delete', async () => {
