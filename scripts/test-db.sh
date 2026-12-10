@@ -3,7 +3,7 @@
 # locally a throwaway postgres:18-alpine container on a random port is started and removed afterwards.
 set -e
 if [ -n "$DATABASE_URL" ]; then exec "$@"; fi
-name="hangar-test-$$"
+name="wharf-test-$$"
 port=$(node -e 'const s=require("net").createServer();s.listen(0,()=>{console.log(s.address().port);s.close()})')
 docker run -d --rm --name "$name" -e POSTGRES_PASSWORD=test -p "127.0.0.1:$port:5432" postgres:18-alpine >/dev/null
 trap 'docker rm -f "$name" >/dev/null 2>&1' EXIT INT TERM

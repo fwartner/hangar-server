@@ -36,7 +36,7 @@ export class SettingsService implements OnModuleInit {
       let value: unknown = r.value;
       if (def(r.key).secret) {
         try { value = decrypt(this.key, (r.value as { enc: string }).enc); } catch {
-          console.warn(`Setting ${r.key} cannot be decrypted (HANGAR_SECRET_KEY or secret.key changed); enter it again.`);
+          console.warn(`Setting ${r.key} cannot be decrypted (WHARF_SECRET_KEY or secret.key changed); enter it again.`);
           continue;
         }
       }

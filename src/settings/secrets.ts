@@ -3,11 +3,11 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import { dirname, join } from 'node:path';
 
 /**
- * AES-256-GCM for secret settings. Key: HANGAR_SECRET_KEY (any string, hashed to 32 bytes), else a random key
+ * AES-256-GCM for secret settings. Key: WHARF_SECRET_KEY (any string, hashed to 32 bytes), else a random key
  * generated once into <data>/secret.key (mode 0600). Losing the key file means re-entering the secrets.
  */
 export function secretKey(dataDir: string, env: NodeJS.ProcessEnv = process.env): Buffer {
-  if (env.HANGAR_SECRET_KEY) return createHash('sha256').update(env.HANGAR_SECRET_KEY).digest();
+  if (env.WHARF_SECRET_KEY) return createHash('sha256').update(env.WHARF_SECRET_KEY).digest();
   const file = join(dataDir, 'secret.key');
   if (!existsSync(file)) {
     mkdirSync(dirname(file), { recursive: true });

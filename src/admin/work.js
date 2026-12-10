@@ -1,4 +1,4 @@
-/* Hangar web app, part two: deliveries, board, schedule, account security, audit log, project and client pages.
+/* Wharf web app, part two: deliveries, board, schedule, account security, audit log, project and client pages.
  * Loaded after app.js and shares its globals. */
 'use strict';
 
@@ -311,7 +311,7 @@ document.addEventListener('click', async (e) => {
   try {
     if (d.newday !== undefined) { const v = await dayForm({ projectId: editableProjects()[0]?.id }); if (!v) return; const out = await api('/api/schedule', { method: 'POST', json: v }); return go('schedule/' + out.id); }
     if (d.editday) { const cur = await api('/api/schedule/' + d.editday); const v = await dayForm(cur); if (!v) return; await api('/api/schedule/' + cur.id, { method: 'PATCH', json: v }); return render(); }
-    if (d.sendday) { if (!(await ask('Email this call sheet to the crew members with a Hangar account?'))) return; const r = await api(`/api/schedule/${d.sendday}/send`, { method: 'POST' }); notice(`${r.sentTo} ${r.sentTo === 1 ? 'person gets' : 'people get'} the call sheet by email.`, 'Call sheet sent'); return render(); }
+    if (d.sendday) { if (!(await ask('Email this call sheet to the crew members with a Wharf account?'))) return; const r = await api(`/api/schedule/${d.sendday}/send`, { method: 'POST' }); notice(`${r.sentTo} ${r.sentTo === 1 ? 'person gets' : 'people get'} the call sheet by email.`, 'Call sheet sent'); return render(); }
     if (d.delday) { if (!(await ask('Delete this shoot day and its call sheet?'))) return; await api('/api/schedule/' + d.delday, { method: 'DELETE' }); return go('schedule'); }
   } catch (err) { notice(err.message); }
 });
@@ -334,7 +334,7 @@ document.addEventListener('submit', async (e) => {
 document.addEventListener('click', async (e) => {
   if (e.target.id !== 'tfSetup') return;
   const r = await api('/api/me/2fa/setup', { method: 'POST' });
-  $('#tfBox').innerHTML = `<p class="lede" style="margin:4px 0 12px">Add Hangar to your authenticator app: <a href="${esc(r.url)}">open it on this device</a>, or type the key below. Then enter the code it shows.</p>
+  $('#tfBox').innerHTML = `<p class="lede" style="margin:4px 0 12px">Add Wharf to your authenticator app: <a href="${esc(r.url)}">open it on this device</a>, or type the key below. Then enter the code it shows.</p>
     <p class="n" style="font-size:17px;letter-spacing:.08em;word-break:break-all;margin:0 0 16px;user-select:all">${esc(r.secret.replace(/(.{4})/g, '$1 ').trim())}</p>
     <form id="tfOn" style="display:flex;gap:8px;align-items:flex-end"><label style="width:200px">Code<input name="code" inputmode="numeric" autocomplete="one-time-code" required></label><button class="btn primary">Turn on</button></form><p class="err" id="tfErr"></p>`;
   $('#tfOn [name=code]').focus();
@@ -367,7 +367,7 @@ document.addEventListener('click', async (e) => {
       const { ticket, options } = await api('/api/passkeys/login/options', { method: 'POST' });
       const cred = await navigator.credentials.get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(options) });
       const r = await api('/api/passkeys/login', { method: 'POST', json: { ticket, response: cred.toJSON(), device: 'Web admin' } });
-      token = r.token; localStorage.setItem('hangar.token', token); await load(); render();
+      token = r.token; localStorage.setItem('wharf.token', token); await load(); render();
     }
   } catch (err) {
     if (err.name === 'NotAllowedError' || err.name === 'AbortError') return; // the person cancelled the browser sheet

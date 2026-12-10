@@ -16,7 +16,7 @@ export function checkCube(text: string): number {
     if (!line || line.startsWith('#') || line.startsWith('TITLE')) continue;
     const [key, ...rest] = line.split(/\s+/);
     if (key === 'LUT_3D_SIZE') { size = Number(rest[0]); continue; }
-    if (key === 'LUT_1D_SIZE') throw new Error('This is a 1D LUT; Hangar needs a 3D LUT (LUT_3D_SIZE).');
+    if (key === 'LUT_1D_SIZE') throw new Error('This is a 1D LUT; Wharf needs a 3D LUT (LUT_3D_SIZE).');
     if (key === 'DOMAIN_MIN' || key === 'DOMAIN_MAX') {
       const want = key === 'DOMAIN_MIN' ? 0 : 1;
       if (rest.map(Number).some((v) => v !== want)) throw new Error(`${key} must be ${want} ${want} ${want}.`);

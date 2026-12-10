@@ -1,4 +1,4 @@
-// Hangar data model. Tables and columns are snake_case in Postgres; ids are uuid strings (text),
+// Wharf data model. Tables and columns are snake_case in Postgres; ids are uuid strings (text),
 // every model has createdAt/updatedAt. `seq` columns are global sync cursors (see src/prisma/db.service.ts).
 
 generator client {
@@ -185,7 +185,7 @@ model Shoot {
   endAt       DateTime @map("end_at")
   lat         Float?
   lon         Float?
-  /// Library folder relative to HANGAR_LIBRARY (and HANGAR_ARCHIVE); renaming the shoot moves its files to a new one.
+  /// Library folder relative to WHARF_LIBRARY (and WHARF_ARCHIVE); renaming the shoot moves its files to a new one.
   folder      String
   tags        Json     @default("[]")
   notes       String   @default("")

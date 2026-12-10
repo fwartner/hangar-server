@@ -29,21 +29,21 @@ test('registry: validation rejects bad values with a message and normalizes good
   assert.ok(err('email.provider', 'sendgrid'));
   assert.ok(err('email.notifications', ['share.created', 'nope']));
   assert.ok(err('shares.requirePassword', 'yes'));
-  assert.ok(err('workspace.publicUrl', 'hangar.local'));
+  assert.ok(err('workspace.publicUrl', 'wharf.local'));
   assert.ok(err('email.fromAddress', 'not-an-email'));
-  assert.deepEqual(validate(def('workspace.publicUrl'), ' https://hangar.example.com/ '), { value: 'https://hangar.example.com' });
+  assert.deepEqual(validate(def('workspace.publicUrl'), ' https://wharf.example.com/ '), { value: 'https://wharf.example.com' });
   assert.deepEqual(validate(def('import.shootGapKm'), '2.5'), { value: 2.5 });
   assert.deepEqual(validate(def('email.notifications'), ['trash.deleted', 'trash.deleted']), { value: ['trash.deleted'] });
   assert.deepEqual(validate(def('workspace.publicUrl'), ''), { value: '' }, 'empty clears an optional value');
 });
 
 test('env precedence: env beats database beats default; empty env counts as unset; bad env fails loudly', () => {
-  const env = { HANGAR_TRASH_DAYS: '14', HANGAR_SHOOT_GAP_HOURS: '', HANGAR_MCP: 'true' };
+  const env = { WHARF_TRASH_DAYS: '14', WHARF_SHOOT_GAP_HOURS: '', WHARF_MCP: 'true' };
   assert.equal(fromEnv('storage.trashDays', env), 14);
   assert.equal(fromEnv('import.shootGapHours', env), undefined);
   assert.equal(fromEnv('integrations.mcpEnabled', env), true);
   assert.equal(fromEnv('workspace.name', env), undefined, 'no env var for this one');
-  assert.throws(() => fromEnv('storage.trashDays', { HANGAR_TRASH_DAYS: 'soon' }), /HANGAR_TRASH_DAYS/);
+  assert.throws(() => fromEnv('storage.trashDays', { WHARF_TRASH_DAYS: 'soon' }), /WHARF_TRASH_DAYS/);
 
   const envMap = new Map<any, unknown>([['storage.trashDays', 14]]);
   const db = new Map<any, any>([['storage.trashDays', { value: 60 }], ['import.shootGapHours', { value: 6 }]]);
@@ -64,13 +64,13 @@ test('describe: grouped, env values locked, secrets only as { set }, setup keys 
   assert.deepEqual(all.find((s: any) => s.key === 'email.postmarkToken').value, { set: false });
   const trash = all.find((s: any) => s.key === 'storage.trashDays');
   assert.equal(trash.locked, true);
-  assert.equal(trash.env, 'HANGAR_TRASH_DAYS');
+  assert.equal(trash.env, 'WHARF_TRASH_DAYS');
   assert.ok(!all.some((s: any) => s.key.startsWith('setup.')));
   assert.ok(!out.some((g: any) => g.id === 'setup'));
 });
 
 test('secrets: AES-256-GCM round trip, tamper detection, generated key file is 0600 and stable', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'hangar-key-'));
+  const dir = mkdtempSync(join(tmpdir(), 'wharf-key-'));
   const key = secretKey(dir, {});
   assert.equal(key.length, 32);
   assert.equal(statSync(join(dir, 'secret.key')).mode & 0o777, 0o600);
@@ -81,23 +81,23 @@ test('secrets: AES-256-GCM round trip, tamper detection, generated key file is 0
   assert.equal(decrypt(key, sealed), plain);
   const [v, iv, tag, body] = sealed.split(':');
   assert.throws(() => decrypt(key, [v, iv, tag, Buffer.from('x' + body).toString('base64')].join(':')));
-  assert.throws(() => decrypt(secretKey(dir, { HANGAR_SECRET_KEY: randomUUID() }), sealed));
-  assert.equal(secretKey(dir, { HANGAR_SECRET_KEY: 'k' }).length, 32);
+  assert.throws(() => decrypt(secretKey(dir, { WHARF_SECRET_KEY: randomUUID() }), sealed));
+  assert.equal(secretKey(dir, { WHARF_SECRET_KEY: 'k' }).length, 32);
 });
 
 test('mail: message headers are encoded, Postmark gets the token header and errors surface', async () => {
-  const msg = buildMessage({ address: 'hangar@example.com', name: 'Studio Ö' }, { to: 'a@example.com', subject: 'Grüße\r\nBcc: x@evil', text: 'Hi\n.\nthere' });
-  assert.match(msg, /^From: =\?UTF-8\?B\?.+\?= <hangar@example.com>\r\n/);
+  const msg = buildMessage({ address: 'wharf@example.com', name: 'Studio Ö' }, { to: 'a@example.com', subject: 'Grüße\r\nBcc: x@evil', text: 'Hi\n.\nthere' });
+  assert.match(msg, /^From: =\?UTF-8\?B\?.+\?= <wharf@example.com>\r\n/);
   assert.ok(!/\r\nBcc:/.test(msg), 'no header injection');
   assert.equal(Buffer.from(msg.split('\r\n\r\n')[1].replace(/\r\n/g, ''), 'base64').toString(), 'Hi\r\n.\r\nthere');
 
   const token = randomUUID();
   let seen: any;
-  await sendPostmark(token, { address: 'hangar@example.com', name: 'Hangar' }, { to: 'a@example.com', subject: 'S', text: 'T' },
+  await sendPostmark(token, { address: 'wharf@example.com', name: 'Wharf' }, { to: 'a@example.com', subject: 'S', text: 'T' },
     (async (url: string, init: any) => { seen = { url, init }; return new Response('{"ErrorCode":0}', { status: 200 }); }) as any);
   assert.equal(seen.url, 'https://api.postmarkapp.com/email');
   assert.equal(seen.init.headers['x-postmark-server-token'], token);
-  assert.deepEqual(JSON.parse(seen.init.body), { From: 'Hangar <hangar@example.com>', To: 'a@example.com', Subject: 'S', TextBody: 'T', MessageStream: 'outbound' });
+  assert.deepEqual(JSON.parse(seen.init.body), { From: 'Wharf <wharf@example.com>', To: 'a@example.com', Subject: 'S', TextBody: 'T', MessageStream: 'outbound' });
   await assert.rejects(sendPostmark(token, { address: 'h@example.com', name: '' }, { to: 'a@example.com', subject: 'S', text: 'T' },
     (async () => new Response('{"ErrorCode":10,"Message":"Bad or missing Server API token."}', { status: 401 })) as any), /Postmark: Bad or missing/);
 });
@@ -121,7 +121,7 @@ test('mail: templates render escaped HTML + text in the workspace colour, German
   assert.equal(textOn('#F5E6A8'), '#1C1C1B');
   assert.equal(textOn('#24476B'), '#FFFFFF');
   const msg = buildMessage({ address: 'h@example.com', name: 'H' }, { to: 'a@example.com', ...m });
-  assert.match(msg, /Content-Type: multipart\/alternative; boundary="hangar-/);
+  assert.match(msg, /Content-Type: multipart\/alternative; boundary="wharf-/);
   assert.ok(msg.includes('Content-Type: text/plain; charset=utf-8') && msg.includes('Content-Type: text/html; charset=utf-8'));
   let body: any;
   await sendPostmark(randomUUID(), { address: 'h@example.com', name: '' }, { to: 'a@example.com', ...m },
@@ -146,4 +146,11 @@ test('comments and search helpers: mentions by name, first name or email; prefix
   assert.deepEqual(findMentions('no mentions, email mia@studio.de', people), []);
   assert.deepEqual(toTsQuery('Alster  sun!'), { words: ['alster', 'sun'], ts: 'alster:* & sun:*' });
   assert.equal(toTsQuery("'); drop table x; --").ts, 'drop:* & table:* & x:*');
+});
+
+test('old HANGAR_* variables still configure a renamed server', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const out = execFileSync(process.execPath, ['-e', "import('./dist/config.js').then(m => console.log(JSON.stringify([m.config.library, process.env.WHARF_TRASH_DAYS])))"],
+    { env: { ...process.env, HANGAR_LIBRARY: '/old', HANGAR_TRASH_DAYS: '9', WHARF_LIBRARY: '' }, encoding: 'utf8' });
+  assert.deepEqual(JSON.parse(out), ['', '9'], 'WHARF_* wins when set (even empty), HANGAR_* fills the rest');
 });

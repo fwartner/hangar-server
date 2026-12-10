@@ -74,7 +74,7 @@ export class AuthController {
   async twoFactorSetup(@CurrentUser() user: User) {
     const secret = newSecret();
     await this.db.user.update({ where: { id: user.id }, data: { totpPending: this.settings.seal(secret) } });
-    return { secret, url: otpauth(secret, user.email, this.settings.get('workspace.name') || 'Hangar') };
+    return { secret, url: otpauth(secret, user.email, this.settings.get('workspace.name') || 'Wharf') };
   }
 
   @Post('me/2fa/enable') @HttpCode(200)

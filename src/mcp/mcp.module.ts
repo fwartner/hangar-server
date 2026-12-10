@@ -8,8 +8,8 @@ import { config } from '../config';
 import { SettingsService } from '../settings/settings.service';
 
 /**
- * MCP server (Streamable HTTP, stateless) at /mcp for AI assistants. Callers sign in with a normal Hangar token
- * (`Authorization: Bearer …`). Every tool calls Hangar's own API over loopback with that token, so permissions,
+ * MCP server (Streamable HTTP, stateless) at /mcp for AI assistants. Callers sign in with a normal Wharf token
+ * (`Authorization: Bearer …`). Every tool calls Wharf's own API over loopback with that token, so permissions,
  * validation and events are exactly the same as in the apps.
  */
 type Api = <T = any>(path: string, init?: { method?: string; json?: unknown }) => Promise<T>;
@@ -18,7 +18,7 @@ const text = (v: unknown) => ({ content: [{ type: 'text' as const, text: typeof 
 const minutes = (s: number) => `${Math.round(s / 60)} min`;
 
 export function buildServer(api: Api, name: string) {
-  const s = new McpServer({ name: `hangar (${name})`, version: '0.4.0' });
+  const s = new McpServer({ name: `wharf (${name})`, version: '0.4.0' });
   // ponytail: tools read the full sync snapshot; add search endpoints when libraries reach tens of thousands of clips.
   const library = () => api<{ shoots: any[]; assets: any[]; projects: any[]; clients: any[] }>('/api/sync?since=0');
 

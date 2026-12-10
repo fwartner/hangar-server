@@ -1,6 +1,6 @@
-# Hangar API (v2)
+# Wharf API (v2)
 
-Base URL: the server, e.g. `https://hangar.example.com`. All JSON. Times are ISO 8601 UTC strings.
+Base URL: the server, e.g. `https://wharf.example.com`. All JSON. Times are ISO 8601 UTC strings.
 Auth: `Authorization: Bearer <token>` on every `/api/*` call except `/api/login` and `/api/health`.
 Web admin for all of this: `/admin`.
 
@@ -11,9 +11,9 @@ Web admin for all of this: `/admin`.
   clients and members), `editor` (rates, tags, notes, assigns shoots, shares) or `viewer` (watches only).
 - New footage lands in the **Inbox** (shoot without a project). Members see their teams' projects plus Inbox
   shoots they uploaded themselves; admins see the whole Inbox.
-- The first start creates an admin from `HANGAR_ADMIN_EMAIL` / `HANGAR_ADMIN_PASSWORD`. Without a password a
+- The first start creates an admin from `WHARF_ADMIN_EMAIL` / `WHARF_ADMIN_PASSWORD`. Without a password a
   random one is written to the log and `<data>/initial-admin.txt` and must be changed at first sign-in
-  (`user.mustChangePassword`). Start once with `HANGAR_ADMIN_RESET=1` to reset it.
+  (`user.mustChangePassword`). Start once with `WHARF_ADMIN_RESET=1` to reset it.
 
 | Method | Path | Body | Returns |
 |---|---|---|---|
@@ -33,7 +33,7 @@ Everything an admin can change lives in one registry (`src/settings/registry.ts`
 `group`, `type` (`string|number|boolean|enum|list`), `default`, validation, `secret`, an optional env var and a
 description. **Environment wins:** if the setting's env var is set (non-empty) it is used and the setting is
 read-only (`locked: true`, `source: "environment"`). Otherwise a value saved by an admin (`source: "database"`), else
-the default. Secrets are stored AES-256-GCM encrypted (key from `HANGAR_SECRET_KEY`, else generated into
+the default. Secrets are stored AES-256-GCM encrypted (key from `WHARF_SECRET_KEY`, else generated into
 `<data>/secret.key`, mode 0600) and the API only ever returns `{ set: true|false }` for them.
 
 | Method | Path | Body | Who | Returns |
@@ -51,15 +51,15 @@ env, secret?, options?, min?, max?, multiline?, hint?, updatedAt, updatedBy }`. 
 
 | Group | Keys (env var) |
 |---|---|
-| workspace | `workspace.name`, `workspace.publicUrl` (`HANGAR_PUBLIC_URL`), `workspace.logo` (https or data:image URL), `workspace.accentColor`, `workspace.emailLanguage` (`en`\|`de`), `workspace.businessAddress` |
-| storage | `storage.freePath` (`HANGAR_FREE_PATH`, empty = library), `storage.trashDays` (`HANGAR_TRASH_DAYS`) |
-| import | `import.shootGapHours` (`HANGAR_SHOOT_GAP_HOURS`), `import.shootGapKm` (`HANGAR_SHOOT_GAP_KM`), `import.proxyHeight` (`HANGAR_PROXY_HEIGHT`), `import.concurrency` (`HANGAR_IMPORT_CONCURRENCY`), `import.ingestSettleSeconds` (`HANGAR_INGEST_SETTLE`), `import.sceneSearch` (`HANGAR_SCENE_SEARCH`), `import.webdavAddress`, `import.smbAddress` (display only) |
+| workspace | `workspace.name`, `workspace.publicUrl` (`WHARF_PUBLIC_URL`), `workspace.logo` (https or data:image URL), `workspace.accentColor`, `workspace.emailLanguage` (`en`\|`de`), `workspace.businessAddress` |
+| storage | `storage.freePath` (`WHARF_FREE_PATH`, empty = library), `storage.trashDays` (`WHARF_TRASH_DAYS`) |
+| import | `import.shootGapHours` (`WHARF_SHOOT_GAP_HOURS`), `import.shootGapKm` (`WHARF_SHOOT_GAP_KM`), `import.proxyHeight` (`WHARF_PROXY_HEIGHT`), `import.concurrency` (`WHARF_IMPORT_CONCURRENCY`), `import.ingestSettleSeconds` (`WHARF_INGEST_SETTLE`), `import.sceneSearch` (`WHARF_SCENE_SEARCH`), `import.webdavAddress`, `import.smbAddress` (display only) |
 | uploads | `uploads.maxFileGb` (0 = no limit; bigger uploads get 413) |
 | shares | `shares.expiryDays` (default when `expiresDays` is not sent), `shares.requirePassword`, `shares.allowDownloads` (off: every link is view-only), `shares.watermark` |
 | security | `security.sessionDays`, `security.passwordMinLength` |
 | team | `team.invitesEnabled` (invitation email on `POST /api/users`), `team.defaultRole` (when `role` is not sent) |
-| email | `email.provider` (`none`\|`postmark`\|`smtp`, `HANGAR_EMAIL_PROVIDER`), `email.postmarkToken` (secret, `HANGAR_POSTMARK_TOKEN`), `email.smtpHost`, `email.smtpPort`, `email.smtpUser`, `email.smtpPassword` (secret) (`HANGAR_SMTP_*`), `email.fromAddress` (`HANGAR_EMAIL_FROM`), `email.senderName`, `email.notifications` (`share.created`, `trash.deleted`, `import.failed`) |
-| integrations | `integrations.mcpEnabled` (`HANGAR_MCP`), `integrations.pusheeRestKey` (secret, `PUSHEE_REST_KEY`), `integrations.pusheeIdentitySecret` (secret, `PUSHEE_IDENTITY_SECRET`) |
+| email | `email.provider` (`none`\|`postmark`\|`smtp`, `WHARF_EMAIL_PROVIDER`), `email.postmarkToken` (secret, `WHARF_POSTMARK_TOKEN`), `email.smtpHost`, `email.smtpPort`, `email.smtpUser`, `email.smtpPassword` (secret) (`WHARF_SMTP_*`), `email.fromAddress` (`WHARF_EMAIL_FROM`), `email.senderName`, `email.notifications` (`share.created`, `trash.deleted`, `import.failed`) |
+| integrations | `integrations.mcpEnabled` (`WHARF_MCP`), `integrations.pusheeRestKey` (secret, `PUSHEE_REST_KEY`), `integrations.pusheeIdentitySecret` (secret, `PUSHEE_IDENTITY_SECRET`) |
 
 The setup wizard's own state (`setup.completed`, `setup.step`) is changed only through `/api/setup`. Installs that
 already had users when they upgraded start with the wizard completed.
@@ -148,12 +148,12 @@ Asset = {
 | DELETE | `/api/trash/:id` | admin (removes the files for good) | 204 |
 
 Deleting moves files to `.trash/` and removes the rows; every app drops them through sync tombstones at once.
-After `HANGAR_TRASH_DAYS` (30) days the Trash entry and its files are removed for good. A deleted shoot's
+After `WHARF_TRASH_DAYS` (30) days the Trash entry and its files are removed for good. A deleted shoot's
 share links come back when it is restored.
 
 ## Archive (originals of finished projects)
 
-With `HANGAR_ARCHIVE` set (a NAS share or drive mounted into the container), a project's originals and sidecars move
+With `WHARF_ARCHIVE` set (a NAS share or drive mounted into the container), a project's originals and sidecars move
 there and back on request, same relative paths. Proxies, posters, search and review stay; `GET /api/assets/:id/original`
 serves an archived original from the archive. Every original is copied, its copy's SHA-256 must match the clip's, and
 only then is the old file deleted. Clips carry `archived: true` (sync). Archived clips cannot go to the Trash (`409`).
@@ -198,7 +198,7 @@ Markers come from asset markers and notes; clip names keep the original file nam
 ## MCP (AI assistants)
 
 `POST /mcp` speaks the Model Context Protocol (Streamable HTTP, stateless, JSON responses). It is off until an admin turns on
-**Settings, Integrations, MCP server** (or sets `HANGAR_MCP=1`). Clients sign in with a normal Hangar token
+**Settings, Integrations, MCP server** (or sets `WHARF_MCP=1`). Clients sign in with a normal Wharf token
 (`Authorization: Bearer <token>`, from `POST /api/login`), and every tool runs with that user's permissions.
 
 | Tool | What it does |
@@ -211,7 +211,7 @@ Markers come from asset markers and notes; clip names keep the original file nam
 | `move_shoot` | File a shoot into a project or back into the Inbox |
 | `create_share_link` / `list_share_links` | Client share links |
 
-Example for Claude Code: `claude mcp add --transport http hangar https://hangar.example.com/mcp --header "Authorization: Bearer <token>"`.
+Example for Claude Code: `claude mcp add --transport http wharf https://wharf.example.com/mcp --header "Authorization: Bearer <token>"`.
 
 ## Search
 
@@ -276,7 +276,7 @@ Sent through [Pushee](https://pushee.io) when an admin sets `integrations.pushee
 `PUSHEE_REST_KEY`). Off otherwise. `PUSHEE_API_URL` (env only) overrides `https://pushee.io/api/v1`.
 
 - `GET /api/me/push` → `{ externalId, identityHash }`, **404** while push is off (the app then never asks for
-  notification permission). `externalId` is `hangar:<install>:<userId>`; `<install>` is derived from the server key, so
+  notification permission). `externalId` is `wharf:<install>:<userId>`; `<install>` is derived from the server key, so
   several servers can share one Pushee project. `identityHash` is the HMAC-SHA256 of `externalId` with
   `integrations.pusheeIdentitySecret` (`PUSHEE_IDENTITY_SECRET`), `null` without one. Set the secret and turn on
   identity verification in Pushee so only this server can link a phone to a user.

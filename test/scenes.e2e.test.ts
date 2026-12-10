@@ -1,5 +1,5 @@
 // End to end for scene search: the server indexes clips' proxies with CLIP and search finds them by what they show.
-// Downloads the model once (into HANGAR_MODELS, default ~/.cache/hangar-models).
+// Downloads the model once (into WHARF_MODELS, default ~/.cache/wharf-models).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { freshDatabase } from './pg.ts';
 
-const dir = mkdtempSync(join(tmpdir(), 'hangar-scenes-'));
+const dir = mkdtempSync(join(tmpdir(), 'wharf-scenes-'));
 const port = 20000 + Math.floor(Math.random() * 1000);
 const base = `http://127.0.0.1:${port}`;
 const pw = randomUUID();
@@ -26,11 +26,11 @@ before(async () => {
     execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=${color}:s=640x360:r=25:d=6`, '-c:v', 'libx264',
       '-metadata', `creation_time=2026-03-${day}T10:00:00Z`, join(dir, 'ingest', name)]);
   }
-  db = await freshDatabase('hangar_scenes');
+  db = await freshDatabase('wharf_scenes');
   server = spawn(process.execPath, ['dist/main.js'], {
-    env: { ...process.env, DATABASE_URL: db.url, PORT: String(port), HANGAR_DATA: join(dir, 'data'), HANGAR_LIBRARY: join(dir, 'library'),
-      HANGAR_CACHE: join(dir, 'cache'), HANGAR_INGEST: join(dir, 'ingest'), HANGAR_INGEST_SETTLE: '0', HANGAR_ADMIN_EMAIL: 'admin@example.com',
-      HANGAR_ADMIN_PASSWORD: pw, HANGAR_SCENE_SEARCH: '1', HANGAR_MODELS: process.env.HANGAR_MODELS ?? join(homedir(), '.cache', 'hangar-models') },
+    env: { ...process.env, DATABASE_URL: db.url, PORT: String(port), WHARF_DATA: join(dir, 'data'), WHARF_LIBRARY: join(dir, 'library'),
+      WHARF_CACHE: join(dir, 'cache'), WHARF_INGEST: join(dir, 'ingest'), WHARF_INGEST_SETTLE: '0', WHARF_ADMIN_EMAIL: 'admin@example.com',
+      WHARF_ADMIN_PASSWORD: pw, WHARF_SCENE_SEARCH: '1', WHARF_MODELS: process.env.WHARF_MODELS ?? join(homedir(), '.cache', 'wharf-models') },
     stdio: ['ignore', 'inherit', 'inherit'],
   });
   for (let i = 0; i < 150; i++) { if (await fetch(`${base}/api/health`).then((r) => r.ok, () => false)) break; await sleep(100); }
