@@ -36,6 +36,9 @@ services:
       HANGAR_TRASH_DAYS: ${HANGAR_TRASH_DAYS:-}
       HANGAR_EMAIL_PROVIDER: ${HANGAR_EMAIL_PROVIDER:-}
       HANGAR_POSTMARK_TOKEN: ${HANGAR_POSTMARK_TOKEN:-}
+      # Push notifications for the iPhone app (pushee.io); empty = off.
+      PUSHEE_REST_KEY: ${PUSHEE_REST_KEY:-}
+      PUSHEE_IDENTITY_SECRET: ${PUSHEE_IDENTITY_SECRET:-}
       HANGAR_EMAIL_FROM: ${HANGAR_EMAIL_FROM:-}
       # Key for secret settings (email tokens/passwords). Empty: a key is generated into /data/secret.key.
       HANGAR_SECRET_KEY: ${HANGAR_SECRET_KEY:-}

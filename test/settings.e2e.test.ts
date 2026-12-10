@@ -7,7 +7,7 @@ import { mkdtempSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { freshDatabase } from './pg.ts';
 
@@ -218,4 +218,15 @@ test('setup flow: needsSetup until the wizard is completed', async () => {
   s = await json('/api/setup', { method: 'POST', json: { completed: true } });
   assert.deepEqual([s.needsSetup, s.step], [false, 'done']);
   assert.equal((await (await fetch(`${base}/api/health`)).json()).needsSetup, false);
+});
+
+test('push: /api/me/push is 404 until a Pushee key is set, then a stable external id with its identity hash', async () => {
+  assert.equal((await api('/api/me/push')).status, 404);
+  await json('/api/admin/settings', { method: 'PATCH', json: { 'integrations.pusheeRestKey': 'sk_test', 'integrations.pusheeIdentitySecret': 'idsecret' } });
+  const me = await json('/api/me'), a = await json('/api/me/push'), b = await json('/api/me/push');
+  assert.match(a.externalId, new RegExp(`^hangar:[0-9a-f]{12}:${me.user.id}$`));
+  assert.deepEqual(a, b, 'stable');
+  assert.equal(a.identityHash, createHmac('sha256', 'idsecret').update(a.externalId).digest('hex'));
+  await json('/api/admin/settings', { method: 'PATCH', json: { 'integrations.pusheeRestKey': '', 'integrations.pusheeIdentitySecret': '' } });
+  assert.equal((await api('/api/me/push')).status, 404, 'off again');
 });

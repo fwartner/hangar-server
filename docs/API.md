@@ -59,7 +59,7 @@ env, secret?, options?, min?, max?, multiline?, hint?, updatedAt, updatedBy }`. 
 | security | `security.sessionDays`, `security.passwordMinLength` |
 | team | `team.invitesEnabled` (invitation email on `POST /api/users`), `team.defaultRole` (when `role` is not sent) |
 | email | `email.provider` (`none`\|`postmark`\|`smtp`, `HANGAR_EMAIL_PROVIDER`), `email.postmarkToken` (secret, `HANGAR_POSTMARK_TOKEN`), `email.smtpHost`, `email.smtpPort`, `email.smtpUser`, `email.smtpPassword` (secret) (`HANGAR_SMTP_*`), `email.fromAddress` (`HANGAR_EMAIL_FROM`), `email.senderName`, `email.notifications` (`share.created`, `trash.deleted`, `import.failed`) |
-| integrations | `integrations.mcpEnabled` (`HANGAR_MCP`) |
+| integrations | `integrations.mcpEnabled` (`HANGAR_MCP`), `integrations.pusheeRestKey` (secret, `PUSHEE_REST_KEY`), `integrations.pusheeIdentitySecret` (secret, `PUSHEE_IDENTITY_SECRET`) |
 
 The setup wizard's own state (`setup.completed`, `setup.step`) is changed only through `/api/setup`. Installs that
 already had users when they upgraded start with the wizard completed.
@@ -269,6 +269,20 @@ Clips in `/api/sync` carry `comments` (count); comment changes bump the clip's s
   can see; invitations only for admins. Kinds: upload.imported (one line per uploader, shoot and half hour), shoot.moved,
   share.created, trash.deleted, trash.restored, user.invited, comment.created, comment.resolved, project.created, project.status.
 - `GET /api/activity/unread` → `{ count }` (others' items since the last `POST /api/activity/seen`).
+
+## Push notifications (iPhone)
+
+Sent through [Pushee](https://pushee.io) when an admin sets `integrations.pusheeRestKey` (the project's REST key, or
+`PUSHEE_REST_KEY`). Off otherwise. `PUSHEE_API_URL` (env only) overrides `https://pushee.io/api/v1`.
+
+- `GET /api/me/push` → `{ externalId, identityHash }`, **404** while push is off (the app then never asks for
+  notification permission). `externalId` is `hangar:<install>:<userId>`; `<install>` is derived from the server key, so
+  several servers can share one Pushee project. `identityHash` is the HMAC-SHA256 of `externalId` with
+  `integrations.pusheeIdentitySecret` (`PUSHEE_IDENTITY_SECRET`), `null` without one. Set the secret and turn on
+  identity verification in Pushee so only this server can link a phone to a user.
+- Pushes, each with `data.shoot_id` when there is a shoot (the app opens it): **new footage** (clips arriving in a shoot,
+  one push per shoot after two quiet minutes, to everyone who can see it except the uploader), **a task assigned to
+  you**, **a mention in a comment**. Failures are logged and never fail the request.
 
 ## Deliveries (client review)
 

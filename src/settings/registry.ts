@@ -96,6 +96,10 @@ export const REGISTRY = {
       'task.assigned': 'A task is assigned to you' } }),
 
   'integrations.mcpEnabled': bool('integrations', 'MCP server', 'Let AI assistants find shoots, rate clips, file shoots and create share links at /mcp, signed in with a Hangar token.', false, { env: 'HANGAR_MCP' }),
+  'integrations.pusheeRestKey': string('integrations', 'Pushee REST key', 'Project REST key (sk_…) from pushee.io. Set: the iPhone app gets push notifications for new footage, tasks and mentions.', '',
+    { env: 'PUSHEE_REST_KEY', secret: true, max: 200 }),
+  'integrations.pusheeIdentitySecret': string('integrations', 'Pushee identity secret', 'Identity verification secret of the Pushee project. Set it so only this server can link a phone to a user.', '',
+    { env: 'PUSHEE_IDENTITY_SECRET', secret: true, max: 200 }),
 
   'setup.completed': bool('setup', 'Setup completed', 'Set when the first-run setup wizard is finished.', false, { hidden: true }),
   'setup.step': oneOf('setup', 'Setup step', 'Where the setup wizard continues.', ['workspace', 'storage', 'email', 'team', 'done'], 'workspace', { hidden: true }),

@@ -284,3 +284,14 @@ test('scene search: best frame per clip, only clips close to the best match', as
   assert.deepEqual(withScene([{ t: 9, kind: 'speech', text: 'hi' }], 3, ' dog '), [{ t: 3, kind: 'picture', text: 'dog' }, { t: 9, kind: 'speech', text: 'hi' }]);
   assert.equal(withScene([{ t: 3.4, kind: 'picture', text: 'dog' }], 3, 'dog').length, 1, 'no duplicate of a label moment');
 });
+
+test('push identity: one id per install and user, HMAC only with a secret', async () => {
+  const { pushIdentity } = await import('../dist/push/push.module.js');
+  const key = Buffer.alloc(32, 7), other = Buffer.alloc(32, 8);
+  const a = pushIdentity(key, 'u1', '');
+  assert.match(a.externalId, /^hangar:[0-9a-f]{12}:u1$/);
+  assert.equal(a.identityHash, null);
+  assert.notEqual(pushIdentity(other, 'u1', '').externalId, a.externalId, 'installs differ');
+  assert.ok(!a.externalId.includes(key.toString('hex').slice(0, 12)), 'the key is not exposed');
+  assert.match(pushIdentity(key, 'u1', 's').identityHash!, /^[0-9a-f]{64}$/);
+});

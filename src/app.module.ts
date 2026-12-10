@@ -18,6 +18,7 @@ import { AuthModule } from './auth/auth.module';
 import { ClientsModule } from './clients/clients.module';
 import { ErrorsFilter } from './common/errors.filter';
 import { EmailModule } from './email/email.service';
+import { PushModule } from './push/push.module';
 import { ImportModule } from './import/import.service';
 import { LibraryModule } from './library/library.controller';
 import { PermissionsModule } from './permissions/permissions.service';
@@ -36,7 +37,7 @@ import { UploadsModule } from './uploads/uploads.module';
 import { UsersModule } from './users/users.module';
 
 @Module({
-  imports: [AuditModule, PresenceModule, McpModule, ScheduleModule, TasksModule, DeliveriesModule, CommentsModule, ActivityModule, SearchModule, AnalysisModule, LutsModule, ArchiveModule, 
+  imports: [AuditModule, PresenceModule, McpModule, ScheduleModule, TasksModule, DeliveriesModule, CommentsModule, ActivityModule, PushModule, SearchModule, AnalysisModule, LutsModule, ArchiveModule, 
     EventEmitterModule.forRoot({ maxListeners: 1000 }), DbModule, SettingsModule, EmailModule, PermissionsModule, AuthModule, UsersModule, TeamsModule, RolesModule, ClientsModule,
     ProjectsModule, LibraryModule, SyncModule, UploadsModule, SharesModule, ResolveModule, TrashModule, ImportModule, AdminModule, StatusModule, SettingsApiModule,
   ],
