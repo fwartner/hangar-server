@@ -1,5 +1,5 @@
 /**
- * HTML and text bodies for every email Hangar sends. Email-safe: tables, inline styles, no web fonts, no images
+ * HTML and text bodies for every email Wharf sends. Email-safe: tables, inline styles, no web fonts, no images
  * except the workspace logo. One accent (the workspace's client colour) on the single button.
  */
 export type Brand = { name: string; logo: string; accent: string; address: string };

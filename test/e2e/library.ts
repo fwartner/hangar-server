@@ -74,7 +74,7 @@ test('admin from env, import from upload and watch folder, sync, stream, share, 
 
   // share links
   const share = await (await api('/api/shares', { method: 'POST', json: { shootId: nov.id, download: 'original' } })).json();
-  assert.equal(share.url, `https://hangar.test/s/${share.token}`);
+  assert.equal(share.url, `https://wharf.test/s/${share.token}`);
   const page = await (await fetch(`${base}/s/${share.token}`)).text();
   assert.match(page, /DJI_0830\.MP4/);
   assert.match(page, /IMG_8018\.MOV/);
@@ -95,7 +95,7 @@ test('admin from env, import from upload and watch folder, sync, stream, share, 
   assert.equal(manifest[0].relPath, drone.relPath);
   const proxies = await (await api(`/api/shoots/${nov.id}/manifest?media=proxy&minRating=1`)).json();
   assert.deepEqual(proxies.map((m: any) => m.relPath), [`${nov.folder}/Proxies/DJI_0830.mp4`]);
-  const xml = await (await api(`/api/shoots/${nov.id}/fcpxml?preset=stacked&root=${encodeURIComponent('/Volumes/RAID/Hangar')}`)).text();
+  const xml = await (await api(`/api/shoots/${nov.id}/fcpxml?preset=stacked&root=${encodeURIComponent('/Volumes/RAID/Wharf')}`)).text();
   assert.equal(xml.match(/<asset id=/g)?.length, 2);
   assert.match(xml, /lane="1"/);
   assert.match(xml, /lane="2"/);

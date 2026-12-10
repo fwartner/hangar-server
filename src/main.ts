@@ -17,7 +17,7 @@ async function main() {
   app.enableShutdownHooks();
   await app.listen(config.port);
   app.getHttpServer().requestTimeout = 0; // large uploads and downloads must not time out
-  console.log(`Hangar listening on :${config.port}`);
+  console.log(`Wharf listening on :${config.port}`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

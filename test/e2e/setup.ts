@@ -9,7 +9,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { freshDatabase } from '../pg.ts';
 
-export const dir = mkdtempSync(join(tmpdir(), 'hangar-e2e-'));
+export const dir = mkdtempSync(join(tmpdir(), 'wharf-e2e-'));
 const port = 18000 + Math.floor(Math.random() * 1000);
 export const base = `http://127.0.0.1:${port}`;
 let server: ChildProcess;
@@ -42,12 +42,12 @@ before(async () => {
   ff('-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=30:d=1', '-c:v', 'libx264', '-fflags', '+bitexact', '-map_metadata', '-1', join(dir, 'Recording.mp4'));
   writeFileSync(join(dir, 'cities.txt'), '1\tHamburg\tHamburg\t\t53.55073\t9.99302\n2\tMunich\tMunich\t\t48.13743\t11.57549\n');
 
-  db = await freshDatabase('hangar_e2e');
+  db = await freshDatabase('wharf_e2e');
   server = spawn(process.execPath, ['dist/main.js'], {
-    env: { ...process.env, DATABASE_URL: db.url, PORT: String(port), HANGAR_DATA: join(dir, 'data'), HANGAR_LIBRARY: join(dir, 'library'), HANGAR_ARCHIVE: join(dir, 'archive'),
-      HANGAR_CACHE: join(dir, 'cache'), HANGAR_INGEST: join(dir, 'ingest'), HANGAR_CITIES: join(dir, 'cities.txt'),
-      HANGAR_INGEST_SETTLE: '0', HANGAR_PUBLIC_URL: 'https://hangar.test', HANGAR_SCENE_SEARCH: '0',
-      HANGAR_ADMIN_EMAIL: 'admin@example.com', HANGAR_ADMIN_PASSWORD: ownerPw },
+    env: { ...process.env, DATABASE_URL: db.url, PORT: String(port), WHARF_DATA: join(dir, 'data'), WHARF_LIBRARY: join(dir, 'library'), WHARF_ARCHIVE: join(dir, 'archive'),
+      WHARF_CACHE: join(dir, 'cache'), WHARF_INGEST: join(dir, 'ingest'), WHARF_CITIES: join(dir, 'cities.txt'),
+      WHARF_INGEST_SETTLE: '0', WHARF_PUBLIC_URL: 'https://wharf.test', WHARF_SCENE_SEARCH: '0',
+      WHARF_ADMIN_EMAIL: 'admin@example.com', WHARF_ADMIN_PASSWORD: ownerPw },
     stdio: ['ignore', 'inherit', 'inherit'],
   });
   for (let i = 0; i < 150; i++) { if (await fetch(`${base}/api/health`).then((r) => r.ok, () => false)) return; await sleep(100); }

@@ -5,7 +5,7 @@ import { fail } from '../common/util';
 import { type Action, PermissionsService, type User } from '../permissions/permissions.service';
 import { AuthService } from './auth.service';
 
-const PUBLIC = 'hangar:public', PERMISSION = 'hangar:permission';
+const PUBLIC = 'wharf:public', PERMISSION = 'wharf:permission';
 /** No sign-in needed (health, login, share pages, admin page). */
 export const Public = () => SetMetadata(PUBLIC, true);
 /** Resource-free permission checked right after sign-in, before the body is validated. */

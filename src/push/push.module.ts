@@ -16,12 +16,12 @@ const API = process.env.PUSHEE_API_URL ?? 'https://pushee.io/api/v1';
 const BATCH_MS = 2 * 60_000;
 
 /**
- * Who a user is for Pushee: unique across every Hangar server sharing one Pushee project. The install id is derived
+ * Who a user is for Pushee: unique across every Wharf server sharing one Pushee project. The install id is derived
  * from the server key, so it stays the same across restarts and never reveals the key.
  */
 export function pushIdentity(installKey: Buffer, userId: string, identitySecret: string) {
   const install = createHash('sha256').update(installKey).update('pushee-install').digest('hex').slice(0, 12);
-  const externalId = `hangar:${install}:${userId}`;
+  const externalId = `wharf:${install}:${userId}`;
   return { externalId, identityHash: identitySecret ? createHmac('sha256', identitySecret).update(externalId).digest('hex') : null };
 }
 

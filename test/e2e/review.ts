@@ -94,7 +94,7 @@ test('live review: one leads, others follow over SSE, a second leader is refused
 
 test('a finished upload with a checksum is verified, a wrong checksum is refused', async () => {
   use(as.admin);
-  const data = Buffer.from('hangar checksum test '.repeat(100));
+  const data = Buffer.from('wharf checksum test '.repeat(100));
   const hash = createHash('sha256').update(data).digest('hex');
   const send = async (sum: string) => {
     const { id } = await (await api('/api/uploads', { method: 'POST', json: { name: 'checksum.txt', size: data.length } })).json();

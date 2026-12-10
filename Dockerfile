@@ -10,7 +10,7 @@ COPY prisma.config.ts tsconfig.json tsconfig.build.json ./
 COPY src ./src
 RUN npm run build
 # The scene-search model (CLIP), shipped in the image so the server never downloads it.
-RUN HANGAR_MODELS=/app/models node -e "import('./dist/scenes/scenes.module.js').then((m) => m.prefetch())"
+RUN WHARF_MODELS=/app/models node -e "import('./dist/scenes/scenes.module.js').then((m) => m.prefetch())"
 
 # Production dependencies for the target platform (Prisma's schema engine is a native binary).
 FROM node:26-slim AS deps
@@ -35,7 +35,7 @@ COPY --from=build /app/models ./models
 COPY package.json prisma.config.ts ./
 COPY prisma ./prisma
 COPY scripts ./scripts
-ENV HANGAR_CITIES=/opt/geo/cities15000.txt HANGAR_MODELS=/app/models NODE_ENV=production
+ENV WHARF_CITIES=/opt/geo/cities15000.txt WHARF_MODELS=/app/models NODE_ENV=production
 VOLUME ["/data", "/library", "/cache", "/ingest"]
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s CMD wget -qO- http://127.0.0.1:8080/api/health || exit 1
