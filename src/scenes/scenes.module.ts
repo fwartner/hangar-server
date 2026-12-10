@@ -95,7 +95,7 @@ export class ScenesService implements OnApplicationBootstrap, OnModuleDestroy {
     });
     if (!a) return false;
     const models = await this.load(); // a model that fails to load throws here, before any clip is marked done
-    const dir = await mkdtemp(join(tmpdir(), 'hangar-scenes-'));
+    const dir = await mkdtemp(join(tmpdir(), 'wharf-scenes-'));
     try {
       const step = frameStep(a.duration);
       // A clip whose frames can't be read gets an empty row, so it does not block the queue.
@@ -132,11 +132,11 @@ export class ScenesModule {}
 
 async function clip() {
   const t = await import('@huggingface/transformers');
-  if (process.env.HANGAR_MODELS) t.env.cacheDir = process.env.HANGAR_MODELS;
+  if (process.env.WHARF_MODELS) t.env.cacheDir = process.env.WHARF_MODELS;
   const parts = await Promise.all([t.AutoProcessor.from_pretrained(MODEL), t.AutoTokenizer.from_pretrained(MODEL),
     t.CLIPVisionModelWithProjection.from_pretrained(MODEL, { dtype: 'q8' }), t.CLIPTextModelWithProjection.from_pretrained(MODEL, { dtype: 'q8' })] as const);
   return { t, parts };
 }
 
-/** Downloads the model into HANGAR_MODELS (the Docker build runs this). */
+/** Downloads the model into WHARF_MODELS (the Docker build runs this). */
 export const prefetch = () => clip().then(() => undefined);

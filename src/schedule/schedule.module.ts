@@ -126,7 +126,7 @@ export class ScheduleController {
     if (!d) throw fail(404, 'Shoot day not found');
     await this.project(user, d.projectId, true);
     const ids = (d.crew as Crew[]).map((c) => c.userId).filter((x): x is string => !!x);
-    if (!ids.length) throw fail(400, 'Add crew members with a Hangar account to email them');
+    if (!ids.length) throw fail(400, 'Add crew members with a Wharf account to email them');
     const out = await this.db.shootDay.update({ where: { id }, data: { sentAt: new Date() } });
     this.events.emit(Events.shootDayChanged, { shootDayId: id, projectId: d.projectId, userId: user.id, change: 'sent', to: ids });
     return { ...(await this.withConflicts([out]))[0], sentTo: ids.length };

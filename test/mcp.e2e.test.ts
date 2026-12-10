@@ -11,7 +11,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { freshDatabase } from './pg.ts';
 
-const dir = mkdtempSync(join(tmpdir(), 'hangar-mcp-'));
+const dir = mkdtempSync(join(tmpdir(), 'wharf-mcp-'));
 const port = 20000 + Math.floor(Math.random() * 1000);
 const base = `http://127.0.0.1:${port}`;
 const pw = randomUUID();
@@ -28,11 +28,11 @@ async function client() {
 const textOf = (r: any) => r.content.map((c: any) => c.text).join('');
 
 before(async () => {
-  db = await freshDatabase('hangar_mcp');
+  db = await freshDatabase('wharf_mcp');
   server = spawn(process.execPath, ['dist/main.js'], {
-    env: { ...process.env, DATABASE_URL: db.url, PORT: String(port), HANGAR_DATA: join(dir, 'data'), HANGAR_LIBRARY: join(dir, 'library'),
-      HANGAR_CACHE: join(dir, 'cache'), HANGAR_INGEST: join(dir, 'ingest'), HANGAR_ADMIN_EMAIL: 'admin@example.com', HANGAR_ADMIN_PASSWORD: pw,
-      HANGAR_PUBLIC_URL: '', HANGAR_SECRET_KEY: '', HANGAR_MCP: '', HANGAR_SCENE_SEARCH: '0' },
+    env: { ...process.env, DATABASE_URL: db.url, PORT: String(port), WHARF_DATA: join(dir, 'data'), WHARF_LIBRARY: join(dir, 'library'),
+      WHARF_CACHE: join(dir, 'cache'), WHARF_INGEST: join(dir, 'ingest'), WHARF_ADMIN_EMAIL: 'admin@example.com', WHARF_ADMIN_PASSWORD: pw,
+      WHARF_PUBLIC_URL: '', WHARF_SECRET_KEY: '', WHARF_MCP: '', WHARF_SCENE_SEARCH: '0' },
     stdio: ['ignore', 'inherit', 'inherit'],
   });
   for (let i = 0; i < 150; i++) { if (await fetch(`${base}/api/health`).then((r) => r.ok, () => false)) return; await sleep(100); }

@@ -40,7 +40,7 @@ export async function moveOriginal(from: string, to: string, relPath: string, ha
 class ArchiveDto { @Allow() action?: unknown; }
 
 /**
- * A finished project's originals go to the archive folder (HANGAR_ARCHIVE, a NAS or drive) and come back on request.
+ * A finished project's originals go to the archive folder (WHARF_ARCHIVE, a NAS or drive) and come back on request.
  * Proxies, posters, search and review stay; downloads of originals are served from the archive.
  */
 @Controller('api/projects/:id/archive')
@@ -71,7 +71,7 @@ export class ArchiveController {
   @Post() @HttpCode(202)
   async start(@CurrentUser() user: User, @Param('id') id: string, @Body() b: ArchiveDto) {
     await this.project(user, id);
-    if (!config.archive) throw fail(409, 'No archive folder is set up (HANGAR_ARCHIVE).');
+    if (!config.archive) throw fail(409, 'No archive folder is set up (WHARF_ARCHIVE).');
     const action: Direction = b.action === 'restore' ? 'restore' : 'archive';
     if (ArchiveController.jobs.get(id)?.state === 'running') throw fail(409, 'This project is already moving.');
     const assets = await this.db.asset.findMany({ where: { shoot: { projectId: id }, archived: action === 'restore' }, orderBy: { capturedAt: 'asc' } });

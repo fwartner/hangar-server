@@ -14,9 +14,9 @@ services:
       timeout: 5s
       retries: 20
 
-  hangar:
+  wharf:
     # Prebuilt image from GitHub Actions (amd64 + arm64). `docker compose build` still builds from source.
-    image: ghcr.io/fwartner/hangar-server:${HANGAR_VERSION:-latest}
+    image: ghcr.io/fwartner/wharf-server:${WHARF_VERSION:-latest}
     build: .
     pull_policy: missing
     restart: unless-stopped
@@ -29,24 +29,27 @@ services:
       DATABASE_URL: postgresql://hangar:${POSTGRES_PASSWORD}@postgres:5432/hangar
       # Optional: everything below can be set in the web admin (Settings) instead. A value set here wins and is
       # shown there as locked "set by environment"; empty means "use the web admin".
-      HANGAR_PUBLIC_URL: ${HANGAR_PUBLIC_URL:-}
-      HANGAR_SHOOT_GAP_HOURS: ${HANGAR_SHOOT_GAP_HOURS:-}
-      HANGAR_SHOOT_GAP_KM: ${HANGAR_SHOOT_GAP_KM:-}
-      HANGAR_FREE_PATH: ${HANGAR_FREE_PATH:-}
-      HANGAR_TRASH_DAYS: ${HANGAR_TRASH_DAYS:-}
-      HANGAR_EMAIL_PROVIDER: ${HANGAR_EMAIL_PROVIDER:-}
-      HANGAR_POSTMARK_TOKEN: ${HANGAR_POSTMARK_TOKEN:-}
-      HANGAR_EMAIL_FROM: ${HANGAR_EMAIL_FROM:-}
+      WHARF_PUBLIC_URL: ${WHARF_PUBLIC_URL:-}
+      WHARF_SHOOT_GAP_HOURS: ${WHARF_SHOOT_GAP_HOURS:-}
+      WHARF_SHOOT_GAP_KM: ${WHARF_SHOOT_GAP_KM:-}
+      WHARF_FREE_PATH: ${WHARF_FREE_PATH:-}
+      WHARF_TRASH_DAYS: ${WHARF_TRASH_DAYS:-}
+      WHARF_EMAIL_PROVIDER: ${WHARF_EMAIL_PROVIDER:-}
+      WHARF_POSTMARK_TOKEN: ${WHARF_POSTMARK_TOKEN:-}
+      # Push notifications for the iPhone app (pushee.io); empty = off.
+      PUSHEE_REST_KEY: ${PUSHEE_REST_KEY:-}
+      PUSHEE_IDENTITY_SECRET: ${PUSHEE_IDENTITY_SECRET:-}
+      WHARF_EMAIL_FROM: ${WHARF_EMAIL_FROM:-}
       # Key for secret settings (email tokens/passwords). Empty: a key is generated into /data/secret.key.
-      HANGAR_SECRET_KEY: ${HANGAR_SECRET_KEY:-}
-      HANGAR_ADMIN_EMAIL: ${HANGAR_ADMIN_EMAIL:-admin@hangar.local}
-      HANGAR_ADMIN_PASSWORD: ${HANGAR_ADMIN_PASSWORD:-}
-      HANGAR_ADMIN_RESET: ${HANGAR_ADMIN_RESET:-0}
-      # Archiving is on when HANGAR_ARCHIVE (a host folder) is set.
-      HANGAR_ARCHIVE: ${HANGAR_ARCHIVE:+/archive}
+      WHARF_SECRET_KEY: ${WHARF_SECRET_KEY:-}
+      WHARF_ADMIN_EMAIL: ${WHARF_ADMIN_EMAIL:-admin@wharf.local}
+      WHARF_ADMIN_PASSWORD: ${WHARF_ADMIN_PASSWORD:-}
+      WHARF_ADMIN_RESET: ${WHARF_ADMIN_RESET:-0}
+      # Archiving is on when WHARF_ARCHIVE (a host folder) is set.
+      WHARF_ARCHIVE: ${WHARF_ARCHIVE:+/archive}
     volumes:
-      - ${HANGAR_LIBRARY:-./data/library}:/library   # organized originals
-      - ${HANGAR_INGEST:-./data/ingest}:/ingest      # drop card dumps here
-      - ${HANGAR_CACHE:-./data/cache}:/cache         # posters + proxies (safe to delete)
-      - ${HANGAR_ARCHIVE:-./data/archive}:/archive   # archived originals (a NAS share or drive); used only when HANGAR_ARCHIVE is set
+      - ${WHARF_LIBRARY:-./data/library}:/library   # organized originals
+      - ${WHARF_INGEST:-./data/ingest}:/ingest      # drop card dumps here
+      - ${WHARF_CACHE:-./data/cache}:/cache         # posters + proxies (safe to delete)
+      - ${WHARF_ARCHIVE:-./data/archive}:/archive   # archived originals (a NAS share or drive); used only when WHARF_ARCHIVE is set
       - ./data/db:/data                              # upload staging, initial-admin.txt, secret.key (and the old hangar.db)

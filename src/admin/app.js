@@ -1,4 +1,4 @@
-/* Hangar web app: footage library, shoot page with proxy player, ratings and frame-accurate comments, search and
+/* Wharf web app: footage library, shoot page with proxy player, ratings and frame-accurate comments, search and
  * activity. Loaded after page.js and shares its globals (api, data, pages, render, go…). */
 'use strict';
 document.head.insertAdjacentHTML('beforeend', `<style>
@@ -92,7 +92,7 @@ document.addEventListener('click', async (e) => {
 let presetClips = [], presetProject = null;
 
 function library() {
-  const view = localStorage.getItem('hangar.view') || 'grid', filter = query.get('project') || '', mine = query.get('mine') === '1';
+  const view = localStorage.getItem('wharf.view') || 'grid', filter = query.get('project') || '', mine = query.get('mine') === '1';
   const inboxN = data.shoots.filter((s) => !s.projectId).length, tab = mine ? 'mine' : filter === 'inbox' ? 'inbox' : filter ? '' : 'all';
   const toggle = `<div class="bar"><h1>Library</h1>
     <span class="seg" role="group" aria-label="Show"><button data-lib="all" aria-pressed="${tab === 'all'}">All footage</button><button data-lib="inbox" aria-pressed="${tab === 'inbox'}">Inbox${inboxN ? ` <span class="n">${inboxN}</span>` : ''}</button><button data-lib="mine" aria-pressed="${tab === 'mine'}">Mine</button></span>
@@ -225,7 +225,7 @@ async function patchClip(id, json) {
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset;
-  if (d.view) { localStorage.setItem('hangar.view', d.view); return render(); }
+  if (d.view) { localStorage.setItem('wharf.view', d.view); return render(); }
   if (d.seek) { const v = $('#v'); if (v) { v.currentTime = Number(d.seek); v.play().catch(() => {}); } return; }
   if (d.rate) {
     const [id, n] = d.rate.split('|'); await patchClip(id, { rating: Number(n) });

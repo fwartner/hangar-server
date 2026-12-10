@@ -10,7 +10,7 @@ import { SettingsService } from '../settings/settings.service';
 import { CurrentUser, Public } from './auth.guard';
 import { AuthService, userJson } from './auth.service';
 
-/** Challenges waiting for an answer, 5 minutes each. ponytail: in memory, fine for one server process; a shared store if Hangar ever runs several. */
+/** Challenges waiting for an answer, 5 minutes each. ponytail: in memory, fine for one server process; a shared store if Wharf ever runs several. */
 const pending = new Map<string, { challenge: string; userId?: string; until: number }>();
 const remember = (key: string, challenge: string, userId?: string) => {
   const now = Date.now();
@@ -28,7 +28,7 @@ export class PasskeysController {
     const url = this.settings.get('workspace.publicUrl');
     if (!url) throw fail(400, 'Set the public address under Settings first; passkeys belong to it');
     const u = new URL(url);
-    return { rpID: u.hostname, origin: u.origin, rpName: this.settings.get('workspace.name') || 'Hangar' };
+    return { rpID: u.hostname, origin: u.origin, rpName: this.settings.get('workspace.name') || 'Wharf' };
   }
 
   @Get('me/passkeys')

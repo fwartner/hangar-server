@@ -1,4 +1,4 @@
-/* Hangar web app, the hands-on layer: skim posters, a multicam day timeline, keyboard review, a Cmd-K palette,
+/* Wharf web app, the hands-on layer: skim posters, a multicam day timeline, keyboard review, a Cmd-K palette,
  * drag shoots onto projects and drop files to upload. Loaded after app.js and work.js; shares their globals. */
 'use strict';
 document.head.insertAdjacentHTML('beforeend', `<style>

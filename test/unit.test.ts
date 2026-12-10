@@ -127,13 +127,13 @@ test('FCPXML: frame rates and presets', () => {
     duration: 10, width: 3840, height: 2160, fps: 25, roll, camera: roll === 'A' ? 'Sony FX3' : 'DJI Mavic 4 Pro', rating, rejected: false,
     markers: [{ t: 2, label: 'reveal & go' }], notes: '', kind: 'video' });
   const clips = [clip('c1', 'A', '2026-11-05T15:00:00Z', 4), clip('c2', 'B', '2026-11-05T15:00:05Z'), clip('c3', 'A', '2026-11-05T15:01:00Z', 2)];
-  const stacked = buildFcpxml({ name: 'Alster <sunset>', root: '/Volumes/RAID/Hangar', clips, preset: 'stacked', minRating: 0 });
+  const stacked = buildFcpxml({ name: 'Alster <sunset>', root: '/Volumes/RAID/Wharf', clips, preset: 'stacked', minRating: 0 });
   assert.match(stacked, /<fcpxml version="1.10">/);
   assert.match(stacked, /frameDuration="1\/25s" width="3840" height="2160"/);
   assert.match(stacked, /lane="2" offset="125\/25s"/); // B starts 5 s after A
   assert.match(stacked, /ref="a1" name="c1.MP4" lane="1" offset="0s"/); // first clip at the very start
   assert.match(buildFcpxml({ name: 'C', root: '/x', clips, preset: 'chronological', minRating: 0 }), /ref="a1" name="c1.MP4" offset="0s"/);
-  assert.match(stacked, /file:\/\/\/Volumes\/RAID\/Hangar\/2026\/c1\.MP4/);
+  assert.match(stacked, /file:\/\/\/Volumes\/RAID\/Wharf\/2026\/c1\.MP4/);
   assert.match(stacked, /Alster &lt;sunset&gt;/);
   assert.match(stacked, /value="reveal &amp; go"/);
   const selects = buildFcpxml({ name: 'S', root: '/x', clips, preset: 'selects', minRating: 0 });
@@ -154,9 +154,9 @@ test('first start creates an admin; a generated password must be changed', async
   const { mkdtempSync, readFileSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
-  const data = mkdtempSync(join(tmpdir(), 'hangar-admin-'));
+  const data = mkdtempSync(join(tmpdir(), 'wharf-admin-'));
   const resetPw = crypto.randomUUID();
-  const pg = await freshDatabase('hangar_unit');
+  const pg = await freshDatabase('wharf_unit');
   const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: pg.url }) });
   const log = console.log; console.log = () => {};
   try {
@@ -283,4 +283,15 @@ test('scene search: best frame per clip, only clips close to the best match', as
   assert.equal(frameStep(600), 10);
   assert.deepEqual(withScene([{ t: 9, kind: 'speech', text: 'hi' }], 3, ' dog '), [{ t: 3, kind: 'picture', text: 'dog' }, { t: 9, kind: 'speech', text: 'hi' }]);
   assert.equal(withScene([{ t: 3.4, kind: 'picture', text: 'dog' }], 3, 'dog').length, 1, 'no duplicate of a label moment');
+});
+
+test('push identity: one id per install and user, HMAC only with a secret', async () => {
+  const { pushIdentity } = await import('../dist/push/push.module.js');
+  const key = Buffer.alloc(32, 7), other = Buffer.alloc(32, 8);
+  const a = pushIdentity(key, 'u1', '');
+  assert.match(a.externalId, /^wharf:[0-9a-f]{12}:u1$/);
+  assert.equal(a.identityHash, null);
+  assert.notEqual(pushIdentity(other, 'u1', '').externalId, a.externalId, 'installs differ');
+  assert.ok(!a.externalId.includes(key.toString('hex').slice(0, 12)), 'the key is not exposed');
+  assert.match(pushIdentity(key, 'u1', 's').identityHash!, /^[0-9a-f]{64}$/);
 });

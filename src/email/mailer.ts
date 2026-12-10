@@ -26,9 +26,9 @@ export async function sendPostmark(token: string, from: From, m: Mail, fetchImpl
 export function buildMessage(from: From, m: Mail, date = new Date()) {
   const b64 = (t: string) => Buffer.from(t.replace(/\r?\n/g, '\r\n')).toString('base64').replace(/.{76}/g, '$&\r\n');
   const head = [`From: ${fromHeader(from)}`, `To: ${clean(m.to)}`, `Subject: ${header(clean(m.subject))}`, `Date: ${date.toUTCString()}`,
-    `Message-ID: <${randomUUID()}@${from.address.split('@')[1] ?? 'hangar'}>`, 'MIME-Version: 1.0'];
+    `Message-ID: <${randomUUID()}@${from.address.split('@')[1] ?? 'wharf'}>`, 'MIME-Version: 1.0'];
   if (!m.html) return [...head, 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64', '', b64(m.text)].join('\r\n');
-  const boundary = `hangar-${randomUUID()}`;
+  const boundary = `wharf-${randomUUID()}`;
   const part = (type: string, body: string) => [`--${boundary}`, `Content-Type: ${type}; charset=utf-8`, 'Content-Transfer-Encoding: base64', '', b64(body)];
   return [...head, `Content-Type: multipart/alternative; boundary="${boundary}"`, '',
     ...part('text/plain', m.text), ...part('text/html', m.html), `--${boundary}--`, ''].join('\r\n');
@@ -74,7 +74,7 @@ export async function sendSmtp(s: Smtp, from: From, m: Mail) {
   let secure = implicitTls;
   try {
     await c.reply(220);
-    let caps = await c.cmd('EHLO hangar', 250);
+    let caps = await c.cmd('EHLO wharf', 250);
     if (!secure && /^STARTTLS$/im.test(caps)) {
       await c.cmd('STARTTLS', 220);
       sock.removeAllListeners('data'); sock.removeAllListeners('error'); sock.removeAllListeners('close'); sock.setTimeout(0);
@@ -82,7 +82,7 @@ export async function sendSmtp(s: Smtp, from: From, m: Mail) {
       await new Promise<void>((ok, bad) => { upgraded.once('secureConnect', ok); upgraded.once('error', bad); });
       c.attach(upgraded);
       secure = true;
-      caps = await c.cmd('EHLO hangar', 250);
+      caps = await c.cmd('EHLO wharf', 250);
     }
     if (s.user) {
       if (!secure) throw new Error('SMTP server offers no TLS; not sending the password in clear text');

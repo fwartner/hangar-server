@@ -167,7 +167,7 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeA
 const clock = (s) => { s = Math.max(0, s || 0); const m = Math.floor(s / 60); return m + ':' + String(Math.floor(s % 60)).padStart(2, '0'); };
 const size = (n) => { if (!n) return ''; const u = ['B', 'KB', 'MB', 'GB', 'TB']; const i = Math.min(4, Math.floor(Math.log(n) / Math.log(1024))); return (n / 1024 ** i).toFixed(i > 1 ? 1 : 0) + ' ' + u[i]; };
 const STATE = { approved: 'approved', changes: 'changes requested' };
-let vi = S.versions.length - 1, ai = 0, name = localStorage.getItem('hangar.reviewer') || '';
+let vi = S.versions.length - 1, ai = 0, name = localStorage.getItem('wharf.reviewer') || '';
 const A = (id) => S.assets.find((a) => a.id === id) || { id, fileName: 'Clip' };
 const base = '/d/' + S.token;
 async function post(path, body) {
@@ -183,7 +183,7 @@ who.innerHTML = '<form method="dialog"><div><h2>Your name</h2><p>So the team kno
 function askName() {
   if (name) return Promise.resolve(name);
   return new Promise((done) => {
-    who.onclose = () => { const n = who.returnValue === 'ok' ? who.querySelector('input').value.trim() : ''; if (n) { name = n; localStorage.setItem('hangar.reviewer', n); } done(name); };
+    who.onclose = () => { const n = who.returnValue === 'ok' ? who.querySelector('input').value.trim() : ''; if (n) { name = n; localStorage.setItem('wharf.reviewer', n); } done(name); };
     who.returnValue = ''; who.showModal(); who.querySelector('input').focus();
   });
 }

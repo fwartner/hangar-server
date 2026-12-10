@@ -1,4 +1,4 @@
-/* Hangar web app shell: helpers, routing, sign-in, setup wizard, settings and admin pages. Loaded first;
+/* Wharf web app shell: helpers, routing, sign-in, setup wizard, settings and admin pages. Loaded first;
  * app.js, work.js and tool.js share its globals. */
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -16,7 +16,7 @@ function parseHash() {
   const [p, s] = path.split('/');
   return { page: p || 'shoots', sub: s || '', query: new URLSearchParams(q) };
 }
-let token = localStorage.getItem('hangar.token'), me = null, { page, sub, query } = parseHash(), sgroup = page === 'settings' ? sub : '';
+let token = localStorage.getItem('wharf.token'), me = null, { page, sub, query } = parseHash(), sgroup = page === 'settings' ? sub : '';
 /** Navigate by changing the hash; the hashchange listener renders. */
 function go(path) { const h = '#/' + path; if (location.hash === h) render(); else location.hash = h; }
 addEventListener('hashchange', () => { ({ page, sub, query } = parseHash()); if (page === 'settings') sgroup = sub; render(); });
@@ -32,7 +32,7 @@ async function api(path, opts = {}) {
   if (!r.ok) throw Object.assign(new Error(out.error || 'Request failed (' + r.status + ')'), { errors: out.errors || {} });
   return out;
 }
-function signOut() { localStorage.removeItem('hangar.token'); token = null; me = null; render(); }
+function signOut() { localStorage.removeItem('wharf.token'); token = null; me = null; render(); }
 
 async function load() {
   const [m, sync, users] = await Promise.all([api('/api/me'), api('/api/sync?since=0'), api('/api/users')]);
@@ -130,11 +130,11 @@ const checksHtml = (c) => `<h3>Storage checks</h3><div class="rows">${[['Library
 const testMail = '<p style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 24px"><button class="btn" type="button" id="testMail">Send test email</button> <span class="dim" id="testMsg" style="font-size:13px">Save first, then send yourself a test.</span></p>';
 
 const WIZARD = [
-  { id: 'workspace', title: 'Name your workspace', intro: 'Clients see this name and logo on share pages and in every email Hangar sends for you.', keys: (s) => s.group === 'workspace' },
-  { id: 'storage', title: 'Connect storage', intro: 'Hangar checked the folders it was started with. Originals stay where you put them, proxies and posters live on the cache disk.', keys: (s) => ['storage', 'import'].includes(s.group), checks: true },
-  { id: 'email', title: 'Set up email', intro: 'Hangar sends invitations, share links and import alerts by email. Save your provider, then send yourself a test.', keys: (s) => s.group === 'email', test: true },
+  { id: 'workspace', title: 'Name your workspace', intro: 'Clients see this name and logo on share pages and in every email Wharf sends for you.', keys: (s) => s.group === 'workspace' },
+  { id: 'storage', title: 'Connect storage', intro: 'Wharf checked the folders it was started with. Originals stay where you put them, proxies and posters live on the cache disk.', keys: (s) => ['storage', 'import'].includes(s.group), checks: true },
+  { id: 'email', title: 'Set up email', intro: 'Wharf sends invitations, share links and import alerts by email. Save your provider, then send yourself a test.', keys: (s) => s.group === 'email', test: true },
   { id: 'team', title: 'Invite your team', intro: 'Create the first team and, if you like, its first project.', keys: (s) => s.group === 'team', team: true },
-  { id: 'done', title: 'Ready to go', intro: 'Hangar is set up. You can change all of this later under Settings.', keys: () => false },
+  { id: 'done', title: 'Ready to go', intro: 'Wharf is set up. You can change all of this later under Settings.', keys: () => false },
 ];
 async function wizard() {
   settingsData ??= await api('/api/admin/settings'); setup = await api('/api/setup');
@@ -142,7 +142,7 @@ async function wizard() {
   const teamPart = w.team ? `<label>Team name<input name="_team" placeholder="${data.teams.length ? 'Already have: ' + esc(data.teams.map((t) => t.name).join(', ')) : 'Production'}"></label>
     <label>First project<input name="_project" placeholder="Harbour image film"><span class="dim">Optional</span></label>
     <p class="full dim" style="margin:0;font-size:13px">Add people under People afterwards. With invitation emails on, they get a sign-in link.</p>` : '';
-  const body = w.id === 'done' ? `<div class="actions" style="justify-content:flex-start"><button class="btn primary" type="button" id="wizFinish" style="height:40px;padding:0 20px">Open Hangar</button></div>`
+  const body = w.id === 'done' ? `<div class="actions" style="justify-content:flex-start"><button class="btn primary" type="button" id="wizFinish" style="height:40px;padding:0 20px">Open Wharf</button></div>`
     : `${w.checks ? checksHtml(setup.checks) + '<p style="margin:-8px 0 28px"><button class="btn" type="button" id="wizRecheck">Check again</button></p>' : ''}${w.test ? testMail : ''}
       <form id="wizForm" class="grid">${allSettings().filter(w.keys).map(field).join('')}${teamPart}
       <div class="full actions" style="justify-content:flex-start;margin-top:8px">${i ? '<button class="btn" type="button" id="wizBack" style="height:40px">Back</button>' : ''}
@@ -152,7 +152,7 @@ async function wizard() {
     <p>You can change every setting later under Settings and skip the optional steps.</p></aside>
     <section><h1>${esc(w.title)}</h1><p class="dim">${esc(w.intro)}</p>${body}</section></div>`;
 }
-const wizardActive = () => isAdmin() && health.needsSetup && !me.user.mustChangePassword && !sessionStorage.getItem('hangar.setupLater');
+const wizardActive = () => isAdmin() && health.needsSetup && !me.user.mustChangePassword && !sessionStorage.getItem('wharf.setupLater');
 async function wizardStep(step, body = {}) { setup = await api('/api/setup', { method: 'POST', json: { step, ...body } }); health.needsSetup = setup.needsSetup; render(); }
 
 const pages = {
@@ -299,7 +299,7 @@ const emailLog = (log) => `<h2 style="margin:40px 0 4px">Recently sent</h2><p cl
 let serverPoll;
 /** AI assistants: the address to paste into an MCP client, the tools, and the person's own tokens. */
 function mcpSection(m, tk) {
-  return `<h2 style="margin:40px 0 4px">AI assistants (MCP)</h2><p class="lede" style="margin:4px 0 16px;max-width:680px">Connect Claude or another MCP client to Hangar. Assistants act with the rights of the person whose token they use, and every call is in the audit log.</p>
+  return `<h2 style="margin:40px 0 4px">AI assistants (MCP)</h2><p class="lede" style="margin:4px 0 16px;max-width:680px">Connect Claude or another MCP client to Wharf. Assistants act with the rights of the person whose token they use, and every call is in the audit log.</p>
     ${m.enabled ? '' : `<p class="note">MCP is off. ${isAdmin() ? 'Turn it on under Settings, Integrations.' : 'Ask an admin to turn it on.'}</p>`}
     ${m.url ? `<div style="display:flex;gap:8px;align-items:center;max-width:680px;margin-bottom:20px"><input readonly value="${esc(m.url)}" aria-label="Server address for MCP clients" style="flex:1" id="mcpUrl"><button class="btn" data-copy="#mcpUrl">Copy</button></div>` : ''}
     <h3 style="margin:0 0 8px">Your tokens</h3><div class="rows" style="max-width:680px;margin-bottom:12px">${tk.map((t) => `<div><span class="grow"><span style="font-weight:500">${esc(t.name)}</span><span class="sub">Created ${day(t.createdAt)}, ${t.lastUsedAt ? 'last used ' + when(t.lastUsedAt) : 'not used yet'}</span></span><button class="btn danger" data-revoke="${esc(t.id)}">Revoke</button></div>`).join('') || '<div class="dim">No tokens yet.</div>'}</div>
@@ -311,8 +311,8 @@ async function render() {
   const app = $('#app');
   if (!token) {
     if (!health.name) health = await api('/api/health').catch(() => ({}));
-    app.innerHTML = `<main class="login-page"><section class="slate" aria-hidden="true"><div class="row"><span>${esc(health.name || 'Hangar')}</span><span class="rec">Online</span></div>
-      <div class="clock" id="tc">00:00:00<b>:00</b></div><div class="row"><span>${esc(location.host)}</span><span>25 fps</span></div></section><form class="login" id="login"><div class="head"><span class="brand" style="padding:0 0 12px"><span class="mark" aria-hidden="true">${esc((health.name || 'H')[0])}</span></span><h1>Sign in to ${esc(health.name || 'Hangar')}</h1><p>${esc(location.host)}</p></div>
+    app.innerHTML = `<main class="login-page"><section class="slate" aria-hidden="true"><div class="row"><span>${esc(health.name || 'Wharf')}</span><span class="rec">Online</span></div>
+      <div class="clock" id="tc">00:00:00<b>:00</b></div><div class="row"><span>${esc(location.host)}</span><span>25 fps</span></div></section><form class="login" id="login"><div class="head"><span class="brand" style="padding:0 0 12px"><span class="mark" aria-hidden="true">${esc((health.name || 'H')[0])}</span></span><h1>Sign in to ${esc(health.name || 'Wharf')}</h1><p>${esc(location.host)}</p></div>
       <label>Email<input name="email" type="email" required autocomplete="username"></label>
       <label>Password<input name="password" type="password" required autocomplete="current-password"></label><p class="err" id="loginErr" role="alert"></p><button class="btn primary">Sign in</button>${window.PublicKeyCredential?.parseRequestOptionsFromJSON ? '<button class="btn" type="button" id="passkeyLogin">Sign in with a passkey</button>' : ''}
       <p class="foot">Got an invitation email? Open its link to set your password. Clients open shares from their link and don't need an account.</p></form></main>`;
@@ -322,7 +322,7 @@ async function render() {
     $('#login').onsubmit = async (e) => {
       e.preventDefault();
       try { const r = await api('/api/login', { method: 'POST', json: { ...Object.fromEntries(new FormData(e.target)), device: 'Web admin' } });
-        token = r.token; localStorage.setItem('hangar.token', token); await load(); if (me.user.mustChangePassword) page = 'account'; render(); }
+        token = r.token; localStorage.setItem('wharf.token', token); await load(); if (me.user.mustChangePassword) page = 'account'; render(); }
       catch (err) {
         if (err.errors?.code && !$('#login [name=code]')) {
           $('#loginErr').insertAdjacentHTML('beforebegin', '<label>Code from your authenticator app<input name="code" inputmode="numeric" autocomplete="one-time-code" required><span class="dim">Or one of your backup codes</span></label>');
@@ -353,7 +353,7 @@ async function render() {
   const BAND = { shoots: '#e9f53b', projects: '#3be0ff', clients: '#ff4fa3', board: '#9cf06b', schedule: '#7ee7d0', deliveries: '#b9a7ff', bell: '#ffcf5c' };
   const tile = (k) => `<span class="tile" style="background:${BAND[k] || '#e0e0e0'}">${svg(k)}</span>`;
   const btn = (t) => `<button data-page="${t}" ${t === page ? 'aria-current="page"' : ''}>${ICONS[t] ? tile(t) : ''}<span>${LABELS[t] || t[0].toUpperCase() + t.slice(1)}</span></button>`;
-  app.innerHTML = `<div class="shell"><aside class="rail"><a class="brand" href="#/shoots">${ws.logo ? `<img src="${esc(ws.logo)}" alt="">` : `<span class="mark" aria-hidden="true">${esc((ws.name || 'H')[0])}</span>`}<strong>${esc(ws.name || 'Hangar')}</strong></a>
+  app.innerHTML = `<div class="shell"><aside class="rail"><a class="brand" href="#/shoots">${ws.logo ? `<img src="${esc(ws.logo)}" alt="">` : `<span class="mark" aria-hidden="true">${esc((ws.name || 'H')[0])}</span>`}<strong>${esc(ws.name || 'Wharf')}</strong></a>
     <form class="find" id="findForm" role="search"><input name="q" type="search" placeholder="Search shoots, clips, notes" aria-label="Search shoots, clips and notes" value="${esc(page === 'search' ? query.get('q') || '' : '')}"></form>
     <nav aria-label="Main">${BINS.filter(([, l]) => l.length).map(([h, l]) => `<div class="group"><span class="label">${h}</span>${l.map(btn).join('')}</div>`).join('')}</nav>
     <div class="foot"><button data-page="activity" ${page === 'activity' ? 'aria-current="page"' : ''} aria-label="Activity${unread ? `, ${unread} unread` : ''}">${tile('bell')}<span>Activity</span>${unread ? `<span class="badge n">${unread > 9 ? '9+' : unread}</span>` : ''}</button>
@@ -374,8 +374,8 @@ document.addEventListener('click', (e) => {
   if (b.id === 'testMail') { const m = $('#testMsg'); m.textContent = 'Sending';
     return api('/api/admin/settings/email/test', { method: 'POST' }).then((r) => { m.textContent = `Sent to ${r.to} with ${({ postmark: 'Postmark', smtp: 'your SMTP server' })[r.provider] || r.provider}.`; }, (err) => { m.textContent = err.message; }); }
   if (b.id === 'wizRecheck') return render();
-  if (b.id === 'wizLater') { sessionStorage.setItem('hangar.setupLater', '1'); return render(); }
-  if (b.id === 'wizResume') { sessionStorage.removeItem('hangar.setupLater'); return render(); }
+  if (b.id === 'wizLater') { sessionStorage.setItem('wharf.setupLater', '1'); return render(); }
+  if (b.id === 'wizResume') { sessionStorage.removeItem('wharf.setupLater'); return render(); }
   if (b.id === 'wizBack') return wizardStep(WIZARD[WIZARD.findIndex((w) => w.id === setup.step) - 1].id).catch((err) => notice(err.message));
   if (b.id === 'wizFinish') return act(async () => { await api('/api/setup', { method: 'POST', json: { completed: true } }); });
   if (b.id === 'signout') return act(async () => { await api('/api/devices/' + me.devices.find((x) => x.current)?.id, { method: 'DELETE' }).catch(() => {}); signOut(); });
@@ -444,7 +444,7 @@ document.addEventListener('click', (e) => {
   if (b.id === 'retryAll') return act(() => api('/api/admin/jobs/retry', { method: 'POST' }));
   if (b.id === 'clearJobs') return act(() => api('/api/admin/jobs', { method: 'DELETE' }));
   if (b.id === 'newToken') return form('New token for an AI assistant', [{ key: 'name', label: 'Name', value: 'Claude Desktop', required: true, full: true }], 'Create').then((v) => v && api('/api/me/tokens', { method: 'POST', json: v }).then((t) => {
-    $('#dlgForm').innerHTML = `<h2>Token for ${esc(t.name)}</h2><p class="lede">Copy it now. Hangar shows it only once. Paste it into the MCP client as a bearer token (Authorization: Bearer …).</p>
+    $('#dlgForm').innerHTML = `<h2>Token for ${esc(t.name)}</h2><p class="lede">Copy it now. Wharf shows it only once. Paste it into the MCP client as a bearer token (Authorization: Bearer …).</p>
       <div style="display:flex;gap:8px"><input readonly id="newTok" value="${esc(t.token)}" style="flex:1"><button type="button" class="btn" data-copy="#newTok">Copy</button></div><div class="actions"><button class="btn primary" value="ok">Done</button></div>`;
     $('#dlg').onclose = () => render(); $('#dlg').showModal();
   }, (err) => notice(err.message)));

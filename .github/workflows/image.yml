@@ -39,7 +39,7 @@ jobs:
       # The scene-search model for test/scenes.e2e.test.ts (downloaded once, then cached).
       - uses: actions/cache@v4
         with:
-          path: ~/.cache/hangar-models
+          path: ~/.cache/wharf-models
           key: clip-${{ hashFiles('src/scenes/scenes.module.ts') }}
           restore-keys: clip-
       - run: npm test
@@ -70,7 +70,7 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=sha,format=short
           labels: |
-            org.opencontainers.image.title=Hangar Server
+            org.opencontainers.image.title=Wharf Server
             org.opencontainers.image.description=Self-hosted footage server for cameras and drones
             org.opencontainers.image.licenses=MIT
       - uses: docker/build-push-action@v6
